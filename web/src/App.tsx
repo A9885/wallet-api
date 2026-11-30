@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import Accounts from './Accounts';
 import Deposit from './Deposit';
+import Find from './Find';
 import Header from './Header';
 import History from './History';
 import Transfer from './Transfer';
@@ -64,6 +65,7 @@ export default function App() {
           />
           <Transfer accounts={accounts ?? []} selectedId={selectedId} onDone={done} />
           <History accounts={accounts ?? []} selectedId={selectedId} version={version} />
+          <Find accounts={accounts ?? []} />
         </div>
       </div>
       <div className="toast-region" role="status" aria-live="polite">
