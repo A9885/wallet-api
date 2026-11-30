@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { accountName } from './api';
 import { formatRupees, parseRupees } from './money';
 import type { Account, DepositResponse } from './types';
@@ -8,6 +8,7 @@ export default function Deposit({ account, onDone }: { account: Account | undefi
   const [text, setText] = useState('');
   const [fieldError, setFieldError] = useState('');
   const m = useMutation<DepositResponse>();
+  const sent = useRef(0); // paise of the request in flight, so Retry reports the original amount
 
   function finish(res: DepositResponse | undefined, paise: number) {
     if (!res) return;
@@ -24,13 +25,13 @@ export default function Deposit({ account, onDone }: { account: Account | undefi
       return;
     }
     setFieldError('');
+    sent.current = parsed.paise;
     const n = accountName(account);
     finish(await m.submit(`/accounts/${account.id}/deposit`, { amount: parsed.paise }, { insufficient: n, limit: n }), parsed.paise);
   }
 
   async function retry() {
-    const parsed = parseRupees(text);
-    if ('paise' in parsed) finish(await m.retry(), parsed.paise);
+    finish(await m.retry(), sent.current);
   }
 
   const err = fieldError || m.error;

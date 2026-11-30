@@ -3,6 +3,7 @@ import { api } from './api';
 import Accounts from './Accounts';
 import Deposit from './Deposit';
 import Header from './Header';
+import Transfer from './Transfer';
 import type { Account, Audit } from './types';
 
 export default function App() {
@@ -21,6 +22,11 @@ export default function App() {
     if (l.status === 'fulfilled') setAccounts(l.value);
     setAccountsFailed(l.status === 'rejected');
   }, []);
+
+  const done = (msg: string) => {
+    setToast(msg);
+    void refresh();
+  };
 
   useEffect(() => {
     void refresh();
@@ -51,11 +57,9 @@ export default function App() {
         <div className="stack">
           <Deposit
             account={accounts?.find((a) => a.id === selectedId)}
-            onDone={(msg) => {
-              setToast(msg);
-              void refresh();
-            }}
+            onDone={done}
           />
+          <Transfer accounts={accounts ?? []} selectedId={selectedId} onDone={done} />
         </div>
       </div>
       <div className="toast-region" role="status" aria-live="polite">
