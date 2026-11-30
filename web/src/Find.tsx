@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import CardHead from './CardHead';
 import Icon from './Icon';
-import { ApiError, accountName, api } from './api';
+import { ApiError, api, labelOf } from './api';
 import { formatRupees } from './money';
 import type { Account, Transaction } from './types';
+
+const REF = /^TXN-[0-9A-HJKMNP-TV-Z]{26}$/;
 
 export default function Find({ accounts }: { accounts: Account[] }) {
   const [ref, setRef] = useState('');
@@ -11,13 +13,14 @@ export default function Find({ accounts }: { accounts: Account[] }) {
   const [pending, setPending] = useState(false);
   const [tx, setTx] = useState<Transaction | null>(null);
 
-  const nameOf = (id: number) => accountName(accounts.find((a) => a.id === id), id);
+  const nameOf = (id: number) => labelOf(accounts.find((a) => a.id === id), id);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const value = ref.trim();
     setTx(null);
     if (!value) return setError('Enter a reference, e.g. TXN-…');
+    if (!REF.test(value)) return setError("That doesn't look like a transaction reference (TXN-…)");
     setError('');
     setPending(true);
     try {
