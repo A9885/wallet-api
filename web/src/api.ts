@@ -32,3 +32,6 @@ export async function api<T>(
 
 export const accountName = (a: { id: number; name: string | null } | undefined, id?: number) =>
   a?.name ?? `Account #${a?.id ?? id}`;
+
+export const initials = (a: { id: number; name: string | null }) =>
+  a.name ? a.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() : `#${a.id}`;

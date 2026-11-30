@@ -33,7 +33,7 @@ export default function History({ accounts, selectedId, version }: Props) {
   }
 
   return (
-    <section className="card" aria-labelledby="history-h" aria-busy={rows === null && !failed}>
+    <section id="history" tabIndex={-1} className="card" aria-labelledby="history-h" aria-busy={rows === null && !failed}>
       <h3 id="history-h">History</h3>
       {failed && <p className="error">Couldn't load history</p>}
       {!failed && rows === null && (
