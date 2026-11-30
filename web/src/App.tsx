@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import Panel from './Panel';
 import Sidebar from './Sidebar';
 import type { Account, Audit } from './types';
 
@@ -22,6 +23,8 @@ export default function App() {
   // Unknown or missing id in the URL falls back to the first account.
   const selectedId = accounts?.find((a) => a.id === urlId)?.id ?? accounts?.[0]?.id ?? null;
 
+  const account = accounts?.find((a) => a.id === selectedId);
+
   // Re-fetch everything from the server; balances are never computed in the browser.
   const refresh = useCallback(async () => {
     const mine = ++seq.current;
@@ -33,6 +36,11 @@ export default function App() {
     if (l.status === 'fulfilled') setAccounts(l.value);
     setAccountsFailed(l.status === 'rejected');
   }, []);
+
+  const done = (msg: string) => {
+    setToast(msg);
+    void refresh();
+  };
 
   useEffect(() => {
     void refresh();
@@ -81,9 +89,10 @@ export default function App() {
         }}
       />
       <main className="main">
-        <div className="stack" data-version={version}>
-          {accounts?.length === 0 && <p className="muted">Create your first account</p>}
-        </div>
+        {accounts?.length === 0 && <p className="muted">Create your first account</p>}
+        {account && (
+          <Panel key={account.id} account={account} accounts={accounts ?? []} version={version} onDone={done} />
+        )}
       </main>
       <div className="toast-region" role="status" aria-live="polite">
         {toast && <div className="toast">{toast}</div>}
