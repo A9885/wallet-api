@@ -831,3 +831,71 @@ Assumptions / not verified:
 QA gate: PASS (`npm run verify`, output above; run without --role because this branch also holds the UI builder's web/ changes)
 Review: NOT REVIEWED
 Approved by:
+
+## [2026-12-01 05:21] Coordinator – final pass steps 3 and 4 (QA gate and fresh clone)
+Branch / Commit: main / 048c75a (merge of feature/final-pass; not pushed)
+Claims:
+- On `main`, `npm run verify` passes (typecheck, 98 tests, no tracked db/.env, no secrets) and `cd web && npm run build` passes.
+- No tracked file matches `\.db|\.env|^old/`; `git status` is clean.
+- A fresh local clone installs, passes `npm test` (98 tests, 10 files) and builds the web app.
+Files changed (git diff --stat main):
+```
+(none: this entry records checks on main; the branch changes are in the step 1 and step 2 entries)
+```
+Commands run and real output:
+```
+$ npm run verify (on main at 048c75a)
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+SKIP  scope — no --role given
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+
+$ cd web && npm run build (on main)
+✓ 41 modules transformed.
+dist/index.html                   0.45 kB │ gzip:  0.28 kB
+dist/assets/index-DUhluOao.css   12.59 kB │ gzip:  3.57 kB
+dist/assets/index-CtMjYlHZ.js   243.24 kB │ gzip: 76.04 kB
+✓ built in 286ms
+
+$ git ls-files | grep -E '\.db|\.env|^old/'
+(no output; grep exit 1)
+
+$ git status
+* main...origin/main [ahead 24]
+clean — nothing to commit
+
+$ git worktree list
+~/wallet 048c75a [main]
+
+$ git branch
+* main
+  feature/final-pass
+  feature/ui-redesign
+
+$ git clone /Users/anjan/wallet /tmp/wallet-final-check   (HEAD 048c75a, branch main)
+$ npm install   → added 145 packages, found 0 vulnerabilities
+$ npm test   (exit 0)
+ Test Files  10 passed (10)
+      Tests  98 passed (98)
+$ cd web && npm install   (exit 0) → found 0 vulnerabilities
+$ npm run build   (exit 0)
+✓ 41 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:  0.28 kB
+dist/assets/index-DUhluOao.css   12.59 kB │ gzip:  3.57 kB
+dist/assets/index-CtMjYlHZ.js   243.24 kB │ gzip: 76.04 kB
+✓ built in 286ms
+$ rm -rf /tmp/wallet-final-check   → directory no longer exists
+```
+Assumptions / not verified:
+- `main` is 24 commits ahead of `origin/main`; nothing has been pushed (the user pushes).
+- Leftover branches `feature/final-pass` and `feature/ui-redesign` are merged and were not deleted.
+- The fresh clone does not include `.claude/` (a local, untracked preview config kept out of `git status` through `.git/info/exclude`, not part of the repository).
+- `npm run verify` was not run inside the fresh clone, only `npm test` and the web build.
+- Pre-existing limits are unchanged: no authentication, subprocess-kill crash tests deferred, no automated tests for web/, contrast and screen readers only partly checked.
+QA gate: PASS
+Review: NOT REVIEWED
+Approved by:
