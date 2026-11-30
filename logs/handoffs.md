@@ -728,3 +728,21 @@ VERIFY PASS
 - Still NOT VERIFIED (no browser): visual fidelity, contrast, mobile layout, keyboard behaviour, runtime behaviour. The earlier "QA gate: FAIL" was due to untracked .claude/launch.json, now excluded locally by the coordinator.
 Review:
 Approved by:
+
+ADDENDUM 2 [2026-12-01] UI Builder – 375px horizontal scroll fix (append-only)
+- Defect (found by the coordinator in the browser): at 375px the page scrolled sideways (scrollWidth 690 vs clientWidth 375). Cause: `.stack` and `.pair` grid tracks were auto/1fr, so the history table's `min-width: 640px` inflated the track's min-content size and the cards overflowed `.main`.
+- Fix commit: 93847a1 (web/src/styles.css only): `.stack` and `.pair` use `minmax(0, 1fr)` tracks (desktop pair is `repeat(2, minmax(0, 1fr))`), and `.card { min-width: 0 }`.
+- `cd web && npx tsc --noEmit` clean; `npm run build` ✓ built in 270ms.
+```
+$ npm run verify -- --role ui_builder
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+PASS  scope (ui_builder)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+- I did not re-measure at 375px myself (no browser); the coordinator tested the same CSS by injection (page width 375, table scrolls inside its card) and re-measures after this commit.
+- Coordinator's browser checks (reported to me, not done by me): layout close to mockup in light and dark at 1280px; chips fill without POST; history search and type filter work and reset on account switch; hero tiles scroll and focus; sidebar nav works; listbox arrows/Enter work; copy buttons labelled; contrast lowest 5.56:1 light, 5.17:1 dark. Not checked: Retry after network error, Find receipt/404 after restyle, screen readers.
+Review:
+Approved by:
