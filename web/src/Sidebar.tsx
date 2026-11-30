@@ -1,7 +1,6 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ApiError, accountName, api, initials } from './api';
+import { ApiError, accountName, api, initials, labelOf } from './api';
 import Icon from './Icon';
-import { goTo } from './nav';
 import { formatRupees } from './money';
 import type { Account, Audit } from './types';
 
@@ -68,12 +67,6 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
         <button type="button" className="nav-item active" aria-current="page" onClick={() => scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' })}>
           <Icon name="home" /> Dashboard
         </button>
-        <button type="button" className="nav-item" onClick={() => goTo('#acct-list', '#acct-list [tabindex="0"]')}>
-          <Icon name="wallet" /> Accounts
-        </button>
-        <button type="button" className="nav-item" onClick={() => goTo('#history', '#history')}>
-          <Icon name="swap" /> Transactions
-        </button>
       </nav>
 
       <div className="side-head">
@@ -134,7 +127,7 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
               >
                 <span className="avatar" aria-hidden="true">{initials(a)}</span>
                 <span className="acct-text">
-                  <span className="acct-name">{accountName(a)}</span>
+                  <span className="acct-name">{labelOf(a)}</span>
                   <span className="acct-bal">{formatRupees(a.balance)}</span>
                 </span>
               </li>
@@ -144,7 +137,7 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
             <label htmlFor="acct-select" className="sr-only">Switch account</label>
             <select id="acct-select" value={selectedId ?? ''} onChange={(e) => onSelect(Number(e.target.value))}>
               {accounts.map((a) => (
-                <option key={a.id} value={a.id}>{accountName(a)} · {formatRupees(a.balance)}</option>
+                <option key={a.id} value={a.id}>{labelOf(a)} · {formatRupees(a.balance)}</option>
               ))}
             </select>
           </div>

@@ -746,3 +746,88 @@ VERIFY PASS
 - Coordinator's browser checks (reported to me, not done by me): layout close to mockup in light and dark at 1280px; chips fill without POST; history search and type filter work and reset on account switch; hero tiles scroll and focus; sidebar nav works; listbox arrows/Enter work; copy buttons labelled; contrast lowest 5.56:1 light, 5.17:1 dark. Not checked: Retry after network error, Find receipt/404 after restyle, screen readers.
 Review:
 Approved by:
+
+## [2026-12-01] UI Builder – final pass step 1 (labels, validation, nav)
+Branch / Commit: feature/final-pass — a119feb, 0ace86b, 7a1cb43
+Claims:
+- Added `labelOf()` in web/src/api.ts ("A (#1)"; unnamed stays "Account #3") and used it in sidebar cards and mobile dropdown, Transfer From field and To options, History counterparty text, Find receipt, and the wallet header ("A (#1)'s Wallet"; redundant "Account #id" line removed).
+- History outgoing pill label "Transfer" -> "Sent" (no aria-label carried that text).
+- Deposit/Transfer amount state starts '' and is only set by typing/chips, reset to '' after success; "500.00"/"200.00" are placeholders only (read from code, not run).
+- Transfer with no recipient shows "Choose who to send to" and returns before any API call (that logic already existed; no "Choose both accounts" text exists in web/). Added aria-invalid/aria-describedby on the To select for that error; the amount field is not marked invalid in that case.
+- Find trims input and rejects non-matching /^TXN-[0-9A-HJKMNP-TV-Z]{26}$/ with "That doesn't look like a transaction reference (TXN-…)" before any API call; 404 message unchanged. Regex checked in node: real ref true, "TXN-NOPE" false, ref containing "I" false.
+- Sidebar nav now only "Dashboard"; Accounts/Transactions buttons and the sidebar's goTo import removed. nav.ts kept (hero tiles use goTo).
+- Beyond the six items: none in behaviour. Toast/error strings unchanged (toast still uses plain account names). The commits are grouped by file, not strictly by change group.
+Files changed (git diff --stat main):
+ web/src/Find.tsx     |  7 +++++--
+ web/src/History.tsx  |  6 +++---
+ web/src/Panel.tsx    |  5 ++---
+ web/src/Sidebar.tsx  | 13 +++----------
+ web/src/Transfer.tsx | 17 ++++++++++-------
+ web/src/api.ts       |  4 ++++
+ 6 files changed, 27 insertions(+), 25 deletions(-)
+Commands run and real output:
+```
+$ cd web && npx tsc --noEmit && npm run build
+✓ built in 265ms
+(dist/assets/index-CtMjYlHZ.js   243.24 kB │ gzip: 76.04 kB)
+
+$ npm run verify -- --role ui_builder
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+PASS  scope (ui_builder)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+Assumptions / not verified:
+- No browser: rendering of the new labels (lengths in the sidebar/To select/From field), the validation messages, the single-item nav, and Retry/toast behaviour were not exercised. Unused `.nav-item` styling and the `#history` tabIndex remain harmlessly.
+QA gate: PASS
+Review:
+Approved by:
+
+## [2026-12-01 05:20] Docs – final pass step 2 (README, ignore file)
+Branch / Commit: feature/final-pass / b7d4b6a (README), d582790 (.gitignore)
+Claims:
+- README "Running the UI" now says: "The UI is a local demo with no login; any account can be selected."
+- README states the suite size: 98 tests in 10 files (including 8 for `npm run verify`). Confirmed by a fresh `npm test`: "Test Files  10 passed (10)", "Tests  98 passed (98)".
+- The UI start steps in README match how the app runs: `npm install && npm start` for the API (127.0.0.1:3000), then `cd web && npm install && npm run dev` (Vite on 5173, `/api` proxied). The scripts exist in package.json and web/package.json; the dev server was started through the preview tool earlier in this session.
+- `.gitignore` now lists `node_modules/`, so `git status` is clean after `npm install`. This file is outside the Docs role; it was changed because the final-pass gate requires a clean `git status`.
+- Step 1 (UI builder, entry above) was checked by the coordinator in the browser against the running UI: account numbers shown in sidebar, From/To, history counterparty and wallet header; outgoing pill reads "Sent"; amount fields start empty with "500.00"/"200.00" placeholders; "Send Money" with no recipient shows "Choose who to send to" with no API call; invalid references make no API call and show "That doesn't look like a transaction reference (TXN-…)", a valid unknown one shows the 404 message; nav shows only Dashboard. A recording of `fetch` calls was used for the no-API-call checks. No money-moving request was made against the live API.
+Files changed (git diff --stat main):
+```
+ .gitignore           |  1 +
+ README.md            |  4 ++--
+ logs/handoffs.md     | 38 ++++++++++++++++++++++++++++++++++++++
+ web/src/Find.tsx     |  7 +++++--
+ web/src/History.tsx  |  6 +++---
+ web/src/Panel.tsx    |  5 ++---
+ web/src/Sidebar.tsx  | 13 +++----------
+ web/src/Transfer.tsx | 17 ++++++++++-------
+ web/src/api.ts       |  4 ++++
+ 9 files changed, 68 insertions(+), 27 deletions(-)
+```
+Commands run and real output:
+```
+$ git status --short
+(end)
+
+$ npm run verify
+
+> verify
+> node scripts/verify.mjs
+
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+SKIP  scope — no --role given
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+exit=0
+```
+Assumptions / not verified:
+- The README test count will go stale when tests are added; it is a snapshot (98 tests in 10 files).
+- The README start steps were not re-run from a fresh clone in this step; that is done in the final-pass step 4 entry.
+- Not verified in the browser: dark-mode appearance after the label changes, screen readers, and Retry after a real network failure.
+QA gate: PASS (`npm run verify`, output above; run without --role because this branch also holds the UI builder's web/ changes)
+Review: NOT REVIEWED
+Approved by:

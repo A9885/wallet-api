@@ -33,5 +33,9 @@ export async function api<T>(
 export const accountName = (a: { id: number; name: string | null } | undefined, id?: number) =>
   a?.name ?? `Account #${a?.id ?? id}`;
 
+/** Name with account number, e.g. "A (#1)"; an unnamed account stays "Account #3". */
+export const labelOf = (a: { id: number; name: string | null } | undefined, id?: number) =>
+  a?.name ? `${a.name} (#${a.id})` : accountName(a, id);
+
 export const initials = (a: { id: number; name: string | null }) =>
   a.name ? a.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() : `#${a.id}`;

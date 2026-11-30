@@ -6,7 +6,7 @@ A local TypeScript and SQLite API for depositing and transferring money in integ
 
 Use Node.js 24 and run `npm install && npm start`. The API listens on `127.0.0.1:3000` by default. Set `PORT` to use another port and `WALLET_DB` to select another database file, for example `WALLET_DB=/tmp/demo-wallet.db npm start`. The default path is `wallet.db` in the working directory. SQLite creates a new database if the file is absent.
 
-Run `npm test` for the Vitest suite. Tests use in-memory databases or temporary files and cover validation, idempotent retries, concurrent transfers, rollback after an injected failure, and restart persistence.
+Run `npm test` for the Vitest suite. It currently runs 98 tests in 10 files (including 8 for the `npm run verify` script). Tests use in-memory databases or temporary files and cover validation, idempotent retries, concurrent transfers, rollback after an injected failure, and restart persistence.
 
 ## Try the API
 
@@ -47,7 +47,7 @@ The transfer leaves Alice with 30,000 paise and Bob with 20,000. On a fresh data
 
 ## Running the UI
 
-Start the API with `npm start`, then in another terminal run `cd web && npm install && npm run dev` and open the printed URL (default `http://localhost:5173`). The dev server proxies `/api/*` to `http://127.0.0.1:3000`, so the browser makes no cross-origin calls. Run `npm run build` in `web/` to type-check and produce a static build in `web/dist`.
+Start the API with `npm start`, then in another terminal run `cd web && npm install && npm run dev` and open the printed URL (default `http://localhost:5173`). The UI is a local demo with no login; any account can be selected. The dev server proxies `/api/*` to `http://127.0.0.1:3000`, so the browser makes no cross-origin calls. Run `npm run build` in `web/` to type-check and produce a static build in `web/dist`.
 
 ## Design decisions
 
