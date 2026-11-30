@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -28,4 +28,106 @@ it('names the unsupported database and leaves its data intact', () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+function withDbPath(assertions: (path: string) => void) {
+  const directory = mkdtempSync(join(tmpdir(), 'wallet-schema-'));
+  try {
+    assertions(join(directory, 'wallet.db'));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+it('initializes a zero-byte database with the complete versioned schema', () => {
+  withDbPath(path => {
+    writeFileSync(path, '');
+    const db = openDb(path);
+    try {
+      expect(db.pragma('user_version', { simple: true })).toBe(1);
+      expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
+      expect(db.prepare(
+        "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
+      ).pluck().all()).toEqual(['accounts', 'idempotency_keys', 'ledger_entries', 'transfers']);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+it('reopens a valid database without changing its stored account', () => {
+  withDbPath(path => {
+    const db = openDb(path);
+    try {
+      db.prepare('INSERT INTO accounts (name, created_at) VALUES (?, ?)')
+        .run('Alice', '2026-01-01T00:00:00.000Z');
+    } finally {
+      db.close();
+    }
+
+    const reopened = openDb(path);
+    try {
+      expect(reopened.prepare('SELECT name, balance_paise FROM accounts').all())
+        .toEqual([{ name: 'Alice', balance_paise: 0 }]);
+    } finally {
+      reopened.close();
+    }
+  });
+});
+
+it.each([
+  ['missing table', 'DROP TABLE ledger_entries'],
+  ['altered table', 'ALTER TABLE accounts ADD COLUMN nickname TEXT'],
+  ['unexpected version', 'PRAGMA user_version = 2'],
+])('rejects a database with %s without changing it', (_description, change) => {
+  withDbPath(path => {
+    const db = openDb(path);
+    try {
+      db.exec(change);
+    } finally {
+      db.close();
+    }
+    const before = readFileSync(path);
+
+    expect(() => openDb(path)).toThrow(`${path} has an unsupported schema`);
+    expect(readFileSync(path)).toEqual(before);
+  });
+});
+
+it('rejects versioned tables with a missing balance CHECK constraint', () => {
+  withDbPath(path => {
+    const reference = openDb(':memory:');
+    let definitions: string[];
+    try {
+      definitions = reference.prepare<[], string>(
+        "SELECT sql FROM sqlite_schema WHERE type = 'table' ORDER BY rowid",
+      ).pluck().all();
+    } finally {
+      reference.close();
+    }
+    const schema = definitions.join(';\n');
+    const incomplete = schema.replace('CHECK (balance_paise BETWEEN 0 AND 1000000000)', '');
+    expect(incomplete).not.toBe(schema);
+    const db = new Database(path);
+    try {
+      db.exec(incomplete);
+      db.pragma('user_version = 1');
+    } finally {
+      db.close();
+    }
+    const before = readFileSync(path);
+
+    expect(() => openDb(path)).toThrow(`${path} has an unsupported schema`);
+    expect(readFileSync(path)).toEqual(before);
+  });
+});
+
+it('rejects non-SQLite data with the same unsupported-schema guidance', () => {
+  withDbPath(path => {
+    const content = 'not a SQLite database';
+    writeFileSync(path, content);
+
+    expect(() => openDb(path)).toThrow(`${path} has an unsupported schema`);
+    expect(readFileSync(path, 'utf8')).toBe(content);
+  });
 });

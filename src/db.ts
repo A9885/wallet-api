@@ -48,29 +48,64 @@ const schema = `
   ) STRICT;
 `;
 
+interface SchemaEntry {
+  type: string | null;
+  name: string | null;
+  tbl_name: string | null;
+  sql: string | null;
+  version: number;
+}
+
+// Read the version and all schema objects in one SQLite snapshot.
+const inspectSchema = `
+  SELECT s.type, s.name, s.tbl_name, s.sql, v.user_version AS version
+  FROM pragma_user_version AS v
+  LEFT JOIN main.sqlite_schema AS s ON TRUE
+  ORDER BY s.type, s.name
+`;
+
+function applicationSchema(entries: SchemaEntry[]) {
+  return JSON.stringify(entries.filter(({ name }) => name !== null && !name.startsWith('sqlite_')));
+}
+
+const expectedSchema = (() => {
+  const reference = new Database(':memory:');
+  try {
+    // SQLite stores its own canonical form of the original CREATE statements.
+    reference.exec(schema);
+    reference.pragma(`user_version = ${SCHEMA_VERSION}`);
+    return applicationSchema(reference.prepare<[], SchemaEntry>(inspectSchema).all());
+  } finally {
+    reference.close();
+  }
+})();
+
 export function openDb(path = 'wallet.db'): Database.Database {
   const db = new Database(path);
+  const unsupportedSchema = () => new Error(
+    `${path} has an unsupported schema (probably from an older version). Move or delete it, or set WALLET_DB to a new path.`,
+  );
 
   try {
-    const { version, hasSchema } = db.prepare(`
-      SELECT
-        (SELECT user_version FROM pragma_user_version) AS version,
-        EXISTS (SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*') AS hasSchema
-    `).get() as { version: number; hasSchema: 0 | 1 };
-    if (version !== SCHEMA_VERSION && (version !== 0 || hasSchema === 1)) {
-      throw new Error(
-        `${path} has an unsupported schema (probably from an older version). Move or delete it, or set WALLET_DB to a new path.`,
-      );
-    }
+    const inspect = db.prepare<[], SchemaEntry>(inspectSchema);
+    const needsInitialization = () => {
+      const entries = inspect.all();
+      if (entries.length === 1 && entries[0].version === 0 && entries[0].name === null) return true;
+      if (applicationSchema(entries) !== expectedSchema) throw unsupportedSchema();
+      return false;
+    };
 
     db.pragma('busy_timeout = 5000');
     db.pragma('foreign_keys = ON');
+    needsInitialization();
     db.pragma('journal_mode = WAL');
     db.pragma('synchronous = FULL');
 
     db.transaction(() => {
-      db.exec(schema);
-      db.pragma(`user_version = ${SCHEMA_VERSION}`);
+      if (needsInitialization()) {
+        db.exec(schema);
+        db.pragma(`user_version = ${SCHEMA_VERSION}`);
+      }
       const cutoff = new Date(Date.now() - IDEMPOTENCY_RETENTION_MS).toISOString();
       db.prepare('DELETE FROM idempotency_keys WHERE created_at < ?').run(cutoff);
     }).immediate();
@@ -78,6 +113,9 @@ export function openDb(path = 'wallet.db'): Database.Database {
     return db;
   } catch (error) {
     db.close();
+    if (error instanceof Database.SqliteError && /^(SQLITE_NOTADB|SQLITE_CORRUPT)(_|$)/.test(error.code)) {
+      throw unsupportedSchema();
+    }
     throw error;
   }
 }
