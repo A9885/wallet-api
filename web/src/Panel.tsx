@@ -1,6 +1,7 @@
 import { accountName } from './api';
 import Deposit from './Deposit';
 import { formatRupees } from './money';
+import Transfer from './Transfer';
 import type { Account } from './types';
 
 interface Props {
@@ -11,7 +12,7 @@ interface Props {
 }
 
 // Rendered with key={account.id}, so every form, error and Retry key resets on switch.
-export default function Panel({ account, onDone }: Props) {
+export default function Panel({ account, accounts, onDone }: Props) {
   return (
     <div className="stack">
       <header className="card wallet-head">
@@ -20,6 +21,7 @@ export default function Panel({ account, onDone }: Props) {
         <p className="muted">Account #{account.id}</p>
       </header>
       <Deposit account={account} onDone={onDone} />
+      <Transfer from={account} accounts={accounts} onDone={onDone} />
     </div>
   );
 }
