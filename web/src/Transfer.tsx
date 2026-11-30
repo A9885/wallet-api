@@ -1,29 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { accountName } from './api';
 import { formatRupees, parseRupees } from './money';
 import type { Account, TransferResponse } from './types';
 import { useMutation } from './useMutation';
 
 interface Props {
+  from: Account; // the selected account; fixed, not editable
   accounts: Account[];
-  selectedId: number | null;
   onDone: (msg: string) => void;
 }
 
-export default function Transfer({ accounts, selectedId, onDone }: Props) {
-  const [from, setFrom] = useState('');
+export default function Transfer({ from, accounts, onDone }: Props) {
   const [to, setTo] = useState('');
   const [text, setText] = useState('');
   const [fieldError, setFieldError] = useState('');
   const m = useMutation<TransferResponse>();
   const sent = useRef({ paise: 0, to: '' });
-
-  // From follows the selected account.
-  useEffect(() => {
-    if (selectedId !== null) setFrom(String(selectedId));
-  }, [selectedId]);
-
-  const byId = (id: string) => accounts.find((a) => a.id === Number(id));
+  const others = accounts.filter((a) => a.id !== from.id);
 
   function finish(res: TransferResponse | undefined) {
     if (!res) return;
@@ -33,44 +26,39 @@ export default function Transfer({ accounts, selectedId, onDone }: Props) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    const a = byId(from);
-    const b = byId(to);
-    if (!a || !b) return setFieldError('Choose both accounts');
-    if (a.id === b.id) return setFieldError('From and To must be different accounts');
+    const b = accounts.find((a) => a.id === Number(to));
+    if (!b) return setFieldError('Choose who to send to');
+    if (b.id === from.id) return setFieldError('Choose a different account');
     const parsed = parseRupees(text);
     if ('error' in parsed) return setFieldError(parsed.error);
     setFieldError('');
     sent.current = { paise: parsed.paise, to: accountName(b) };
-    finish(await m.submit('/transfers', { from: a.id, to: b.id, amount: parsed.paise }, {
-      insufficient: accountName(a),
+    finish(await m.submit('/transfers', { from: from.id, to: b.id, amount: parsed.paise }, {
+      insufficient: accountName(from),
       limit: accountName(b),
     }));
   }
 
   const err = fieldError || m.error;
-  const options = (
-    <>
-      <option value="">Choose…</option>
-      {accounts.map((a) => (
-        <option key={a.id} value={a.id}>{accountName(a)} (ID {a.id})</option>
-      ))}
-    </>
-  );
-
   return (
     <section className="card" aria-labelledby="transfer-h">
-      <h2 id="transfer-h">Transfer</h2>
-      {accounts.length < 2 ? (
-        <p className="muted">Create at least two accounts to transfer</p>
+      <h3 id="transfer-h">Transfer</h3>
+      {others.length === 0 ? (
+        <p className="muted">Create another account to transfer</p>
       ) : (
         <form onSubmit={submit} noValidate>
           <div className="field">
             <label htmlFor="tr-from">From</label>
-            <select id="tr-from" value={from} onChange={(e) => { setFrom(e.target.value); setFieldError(''); m.clear(); }}>{options}</select>
+            <input id="tr-from" readOnly value={accountName(from)} />
           </div>
           <div className="field">
             <label htmlFor="tr-to">To</label>
-            <select id="tr-to" value={to} onChange={(e) => { setTo(e.target.value); setFieldError(''); m.clear(); }}>{options}</select>
+            <select id="tr-to" value={to} onChange={(e) => { setTo(e.target.value); setFieldError(''); m.clear(); }}>
+              <option value="">Choose…</option>
+              {others.map((a) => (
+                <option key={a.id} value={a.id}>{accountName(a)} (Account #{a.id})</option>
+              ))}
+            </select>
           </div>
           <div className="field">
             <label htmlFor="tr-amount">Amount (₹)</label>

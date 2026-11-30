@@ -1,26 +1,36 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
-import Accounts from './Accounts';
-import Deposit from './Deposit';
-import Find from './Find';
-import Header from './Header';
-import History from './History';
-import Transfer from './Transfer';
+import Panel from './Panel';
+import Sidebar from './Sidebar';
 import type { Account, Audit } from './types';
+
+/** Reads ?account=N; anything that is not a positive integer counts as "none". */
+function idFromUrl(): number | null {
+  const n = Number(new URLSearchParams(location.search).get('account'));
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
 
 export default function App() {
   const [audit, setAudit] = useState<Audit | null>(null);
   const [auditFailed, setAuditFailed] = useState(false);
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [accountsFailed, setAccountsFailed] = useState(false);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [urlId, setUrlId] = useState(idFromUrl);
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useState('');
+  const seq = useRef(0);
+
+  // Unknown or missing id in the URL falls back to the first account.
+  const selectedId = accounts?.find((a) => a.id === urlId)?.id ?? accounts?.[0]?.id ?? null;
+
+  const account = accounts?.find((a) => a.id === selectedId);
 
   // Re-fetch everything from the server; balances are never computed in the browser.
   const refresh = useCallback(async () => {
+    const mine = ++seq.current;
     setVersion((v) => v + 1);
     const [a, l] = await Promise.allSettled([api<Audit>('GET', '/audit'), api<Account[]>('GET', '/accounts')]);
+    if (mine !== seq.current) return; // a newer refresh superseded this one
     setAudit(a.status === 'fulfilled' ? a.value : null);
     setAuditFailed(a.status === 'rejected');
     if (l.status === 'fulfilled') setAccounts(l.value);
@@ -37,37 +47,53 @@ export default function App() {
   }, [refresh]);
 
   useEffect(() => {
+    const onPop = () => setUrlId(idFromUrl());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Keep the URL in step with the effective selection (fixes invalid ids, no history entry).
+  useEffect(() => {
+    if (!accounts || idFromUrl() === selectedId) return;
+    history.replaceState(null, '', selectedId === null ? location.pathname : `?account=${selectedId}`);
+  }, [accounts, selectedId]);
+
+  useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(''), 6000);
     return () => clearTimeout(t);
   }, [toast]);
 
+  function select(id: number) {
+    if (id === selectedId) return;
+    history.pushState(null, '', `?account=${id}`);
+    setUrlId(id);
+  }
+
   return (
-    <div className="page">
-      <Header audit={audit} failed={auditFailed} />
-      <div className="cols">
-        <Accounts
-          accounts={accounts}
-          loadError={accountsFailed}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          onReload={() => void refresh()}
-          onCreated={(account) => {
-            setSelectedId(account.id);
-            setToast('Account created');
-            void refresh();
-          }}
-        />
-        <div className="stack">
-          <Deposit
-            account={accounts?.find((a) => a.id === selectedId)}
-            onDone={done}
-          />
-          <Transfer accounts={accounts ?? []} selectedId={selectedId} onDone={done} />
-          <History accounts={accounts ?? []} selectedId={selectedId} version={version} />
-          <Find accounts={accounts ?? []} />
-        </div>
-      </div>
+    <div className="app">
+      <Sidebar
+        accounts={accounts}
+        loadError={accountsFailed}
+        selectedId={selectedId}
+        audit={audit}
+        auditFailed={auditFailed}
+        onSelect={select}
+        onReload={() => void refresh()}
+        onCreated={(account) => {
+          setAccounts((list) => [...(list ?? []), account]);
+          history.pushState(null, '', `?account=${account.id}`);
+          setUrlId(account.id);
+          setToast('Account created');
+          void refresh();
+        }}
+      />
+      <main className="main">
+        {accounts?.length === 0 && <p className="muted">Create your first account</p>}
+        {account && (
+          <Panel key={account.id} account={account} accounts={accounts ?? []} version={version} onDone={done} />
+        )}
+      </main>
       <div className="toast-region" role="status" aria-live="polite">
         {toast && <div className="toast">{toast}</div>}
       </div>

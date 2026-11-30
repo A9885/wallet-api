@@ -5,7 +5,7 @@ import type { Account, AccountTransfer } from './types';
 
 interface Props {
   accounts: Account[];
-  selectedId: number | null;
+  selectedId: number;
   version: number; // bumps after every action to trigger a re-fetch
 }
 
@@ -15,16 +15,12 @@ export default function History({ accounts, selectedId, version }: Props) {
   const [copied, setCopied] = useState('');
 
   useEffect(() => {
-    if (selectedId === null) return;
     let stale = false;
     api<AccountTransfer[]>('GET', `/accounts/${selectedId}/transfers`)
       .then((r) => !stale && (setRows(r), setFailed(false)))
       .catch(() => !stale && setFailed(true));
     return () => { stale = true; };
   }, [selectedId, version]);
-
-  // Drop rows from the previously selected account.
-  useEffect(() => setRows(null), [selectedId]);
 
   const nameOf = (id: number) => accountName(accounts.find((a) => a.id === id), id);
 
@@ -37,31 +33,34 @@ export default function History({ accounts, selectedId, version }: Props) {
   }
 
   return (
-    <section className="card" aria-labelledby="history-h">
-      <h2 id="history-h">History</h2>
-      {selectedId === null && <p className="muted">Select an account to see its history</p>}
-      {selectedId !== null && failed && <p className="error">Couldn't load history</p>}
-      {selectedId !== null && !failed && rows === null && <p className="muted">Loading…</p>}
+    <section className="card" aria-labelledby="history-h" aria-busy={rows === null && !failed}>
+      <h3 id="history-h">History</h3>
+      {failed && <p className="error">Couldn't load history</p>}
+      {!failed && rows === null && (
+        <div className="skeleton" aria-label="Loading history" role="status">
+          <span /><span /><span />
+        </div>
+      )}
       {rows?.length === 0 && <p className="muted">No transactions yet</p>}
-      {selectedId !== null && rows && rows.length > 0 && (
+      {rows && rows.length > 0 && (
         <ul className="list" style={{ gap: 0 }}>
           {rows.map((r) => {
             const sign = r.direction === 'sent' ? '−' : '+';
-            const label =
+            const who =
               r.direction === 'deposit' ? 'Deposit'
-              : r.direction === 'sent' ? `Sent to ${nameOf(r.to)}`
-              : `Received from ${nameOf(r.from!)}`;
+              : r.direction === 'sent' ? nameOf(r.to)
+              : nameOf(r.from!);
             return (
               <li className="entry" key={r.transaction_id}>
                 <div>
-                  <div>{label}</div>
+                  <div>{who}</div>
+                  <small className="muted">{new Date(r.created_at).toLocaleString()}</small>
                   <div className="ref">{r.transaction_id}</div>
-                  <small className="muted">{new Date(r.created_at).toLocaleString()}</small>{' '}
                   <button type="button" className="secondary small" onClick={() => copy(r.transaction_id)}>
-                    {copied === r.transaction_id ? 'Copied' : 'Copy'}
+                    {copied === r.transaction_id ? 'Copied' : 'Copy reference'}
                   </button>
                 </div>
-                <strong className={`amount ${r.direction === 'deposit' ? '' : r.direction}`}>
+                <strong className={`amount ${r.direction === 'sent' ? 'sent' : 'received'}`}>
                   {sign}{formatRupees(r.amount)}
                 </strong>
               </li>
