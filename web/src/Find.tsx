@@ -31,14 +31,14 @@ export default function Find({ accounts }: { accounts: Account[] }) {
 
   return (
     <section className="card" aria-labelledby="find-h">
-      <h2 id="find-h">Find a transfer</h2>
+      <h3 id="find-h">Find a transfer</h3>
       <form onSubmit={submit} noValidate>
         <div className="field">
           <label htmlFor="find-ref">Reference</label>
           <input
             id="find-ref"
             value={ref}
-            onChange={(e) => setRef(e.target.value)}
+            onChange={(e) => { setRef(e.target.value); setError(''); }}
             placeholder="TXN-…"
             aria-invalid={!!error}
             aria-describedby={error ? 'find-err' : undefined}

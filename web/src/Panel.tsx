@@ -1,6 +1,7 @@
 import { accountName } from './api';
 import Deposit from './Deposit';
 import { formatRupees } from './money';
+import Find from './Find';
 import History from './History';
 import Transfer from './Transfer';
 import type { Account } from './types';
@@ -24,6 +25,7 @@ export default function Panel({ account, accounts, version, onDone }: Props) {
       <Deposit account={account} onDone={onDone} />
       <Transfer from={account} accounts={accounts} onDone={onDone} />
       <History accounts={accounts} selectedId={account.id} version={version} />
+      <Find accounts={accounts} />
     </div>
   );
 }
