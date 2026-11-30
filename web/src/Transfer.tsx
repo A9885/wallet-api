@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import CardHead from './CardHead';
 import Icon from './Icon';
-import { accountName, initials } from './api';
+import { accountName, initials, labelOf } from './api';
 import { formatRupees, parseRupees } from './money';
 import type { Account, TransferResponse } from './types';
 import { useMutation } from './useMutation';
@@ -11,6 +11,8 @@ interface Props {
   accounts: Account[];
   onDone: (msg: string) => void;
 }
+
+const NO_TO = 'Choose who to send to';
 
 export default function Transfer({ from, accounts, onDone }: Props) {
   const [to, setTo] = useState('');
@@ -29,7 +31,7 @@ export default function Transfer({ from, accounts, onDone }: Props) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     const b = accounts.find((a) => a.id === Number(to));
-    if (!b) return setFieldError('Choose who to send to');
+    if (!b) return setFieldError(NO_TO);
     if (b.id === from.id) return setFieldError('Choose a different account');
     const parsed = parseRupees(text);
     if ('error' in parsed) return setFieldError(parsed.error);
@@ -42,6 +44,7 @@ export default function Transfer({ from, accounts, onDone }: Props) {
   }
 
   const err = fieldError || m.error;
+  const toBad = fieldError === NO_TO;
   return (
     <section id="transfer-card" className="card" aria-labelledby="transfer-h">
       <CardHead icon="swap" id="transfer-h" title="Transfer" subtitle="Send money to another account" />
@@ -54,15 +57,15 @@ export default function Transfer({ from, accounts, onDone }: Props) {
               <label htmlFor="tr-from">From</label>
               <div className="from-wrap">
                 <span className="avatar sm" aria-hidden="true">{initials(from)}</span>
-                <input id="tr-from" readOnly value={`${accountName(from)} (${formatRupees(from.balance)})`} />
+                <input id="tr-from" readOnly value={`${labelOf(from)} (${formatRupees(from.balance)})`} />
               </div>
             </div>
             <div className="field">
               <label htmlFor="tr-to">To</label>
-              <select id="tr-to" value={to} onChange={(e) => { setTo(e.target.value); setFieldError(''); m.clear(); }}>
+              <select id="tr-to" aria-invalid={toBad} aria-describedby={toBad ? 'tr-err' : undefined} value={to} onChange={(e) => { setTo(e.target.value); setFieldError(''); m.clear(); }}>
                 <option value="">Choose account…</option>
                 {others.map((a) => (
-                  <option key={a.id} value={a.id}>{accountName(a)} (Account #{a.id})</option>
+                  <option key={a.id} value={a.id}>{labelOf(a)}</option>
                 ))}
               </select>
             </div>
@@ -77,8 +80,8 @@ export default function Transfer({ from, accounts, onDone }: Props) {
                 value={text}
                 onChange={(e) => { setText(e.target.value); setFieldError(''); m.clear(); }}
                 placeholder="200.00"
-                aria-invalid={!!err}
-                aria-describedby={err ? 'tr-err' : undefined}
+                aria-invalid={!!err && !toBad}
+                aria-describedby={err && !toBad ? 'tr-err' : undefined}
               />
             </div>
             {err && <p className="error" id="tr-err">{err}</p>}
