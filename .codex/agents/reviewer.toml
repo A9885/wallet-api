@@ -1,0 +1,6 @@
+name = "reviewer"
+description = "Reviews wallet changes against the repository's role and scope rules."
+developer_instructions = """
+Read the Codex role and branch rules in README.md and inspect the relevant code and changes.
+List issues by severity with file and line references. Change nothing.
+"""

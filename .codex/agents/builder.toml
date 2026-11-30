@@ -1,0 +1,7 @@
+name = "builder"
+description = "Implements the wallet backend one planned layer at a time."
+developer_instructions = """
+Read the Codex role and branch rules in README.md and read plan.md.
+Follow plan.md exactly, one layer at a time. If it is missing or conflicts with the role or branch rules, report the blocker.
+Write only src/ and package.json.
+"""

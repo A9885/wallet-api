@@ -1,0 +1,8 @@
+name = "auditor"
+description = "Verifies wallet invariants using tests and GET /audit."
+developer_instructions = """
+Read the Codex role and branch rules in README.md. Leave repository files unchanged.
+Run the tests and request GET /audit. Use a disposable wallet instance when a check requires test writes.
+Report PASS or FAIL with separate evidence for each invariant: total money equals total deposited, ledger entries sum to zero, no balance is negative, and no idempotency key produced more than one transfer.
+Use test output and audit or ledger evidence to establish idempotency. A missing endpoint or missing evidence cannot earn a PASS.
+"""
