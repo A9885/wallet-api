@@ -72,6 +72,13 @@ export default function App() {
         auditFailed={auditFailed}
         onSelect={select}
         onReload={() => void refresh()}
+        onCreated={(account) => {
+          setAccounts((list) => [...(list ?? []), account]);
+          history.pushState(null, '', `?account=${account.id}`);
+          setUrlId(account.id);
+          setToast('Account created');
+          void refresh();
+        }}
       />
       <main className="main">
         <div className="stack" data-version={version}>

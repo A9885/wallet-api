@@ -1,5 +1,5 @@
-import { useRef, type KeyboardEvent } from 'react';
-import { accountName } from './api';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ApiError, accountName, api } from './api';
 import { formatRupees } from './money';
 import type { Account, Audit } from './types';
 
@@ -11,12 +11,17 @@ interface Props {
   auditFailed: boolean;
   onSelect: (id: number) => void;
   onReload: () => void;
+  onCreated: (account: Account) => void;
 }
 
 const initials = (a: Account) =>
   a.name ? a.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() : `#${a.id}`;
 
-export default function Sidebar({ accounts, loadError, selectedId, audit, auditFailed, onSelect, onReload }: Props) {
+export default function Sidebar({ accounts, loadError, selectedId, audit, auditFailed, onSelect, onReload, onCreated }: Props) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
   const refs = useRef<(HTMLLIElement | null)[]>([]);
 
   // Roving focus: arrows move focus, Enter/Space selects.
@@ -32,12 +37,60 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
     }
   }
 
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return setError('Enter a name');
+    setError('');
+    setPending(true);
+    try {
+      const account = await api<Account>('POST', '/accounts', { body: { name: trimmed } });
+      setName('');
+      setOpen(false);
+      onCreated(account);
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 400 ? err.message : "Couldn't reach the server");
+    } finally {
+      setPending(false);
+    }
+  }
+
   const ok = audit?.ok === true;
   return (
     <aside className="sidebar" aria-label="Accounts">
       <div className="side-head">
         <h1 id="accounts-h">Accounts</h1>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Create account"
+          aria-expanded={open}
+          aria-controls="create-form"
+          onClick={() => setOpen((o) => !o)}
+        >
+          +
+        </button>
       </div>
+
+      {open && (
+        <form id="create-form" className="create" onSubmit={create} noValidate aria-label="Create account">
+          <div className="field">
+            <label htmlFor="new-name">Name</label>
+            <input
+              id="new-name"
+              autoFocus
+              value={name}
+              onChange={(e) => { setName(e.target.value); setError(''); }}
+              onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
+              placeholder="e.g. Alice"
+              aria-invalid={!!error}
+              aria-describedby={error ? 'new-name-err' : undefined}
+            />
+            {error && <p className="error" id="new-name-err">{error}</p>}
+          </div>
+          <button type="submit" disabled={pending}>{pending ? 'Creating…' : 'Create'}</button>
+        </form>
+      )}
 
       {loadError && (
         <p className="error">

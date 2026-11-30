@@ -114,3 +114,6 @@ dl.receipt dd { margin: 0; }
   .sidebar > p, .sidebar > .create { order: 3; flex-basis: 100%; }
   .main { padding: 16px; }
 }
+
+.icon-btn { width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 1.25rem; line-height: 1; }
+.create { margin: 0; }
