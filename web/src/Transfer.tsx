@@ -66,11 +66,11 @@ export default function Transfer({ accounts, selectedId, onDone }: Props) {
         <form onSubmit={submit} noValidate>
           <div className="field">
             <label htmlFor="tr-from">From</label>
-            <select id="tr-from" value={from} onChange={(e) => { setFrom(e.target.value); setFieldError(''); }}>{options}</select>
+            <select id="tr-from" value={from} onChange={(e) => { setFrom(e.target.value); setFieldError(''); m.clear(); }}>{options}</select>
           </div>
           <div className="field">
             <label htmlFor="tr-to">To</label>
-            <select id="tr-to" value={to} onChange={(e) => { setTo(e.target.value); setFieldError(''); }}>{options}</select>
+            <select id="tr-to" value={to} onChange={(e) => { setTo(e.target.value); setFieldError(''); m.clear(); }}>{options}</select>
           </div>
           <div className="field">
             <label htmlFor="tr-amount">Amount (₹)</label>
@@ -78,7 +78,7 @@ export default function Transfer({ accounts, selectedId, onDone }: Props) {
               id="tr-amount"
               inputMode="decimal"
               value={text}
-              onChange={(e) => { setText(e.target.value); setFieldError(''); }}
+              onChange={(e) => { setText(e.target.value); setFieldError(''); m.clear(); }}
               placeholder="200.00"
               aria-invalid={!!err}
               aria-describedby={err ? 'tr-err' : undefined}

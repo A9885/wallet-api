@@ -49,7 +49,7 @@ export default function Deposit({ account, onDone }: { account: Account | undefi
               id="dep-amount"
               inputMode="decimal"
               value={text}
-              onChange={(e) => { setText(e.target.value); setFieldError(''); }}
+              onChange={(e) => { setText(e.target.value); setFieldError(''); m.clear(); }}
               placeholder="500.00"
               aria-invalid={!!err}
               aria-describedby={err ? 'dep-err' : undefined}

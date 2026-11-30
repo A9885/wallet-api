@@ -50,6 +50,7 @@ export function useMutation<T>() {
     error,
     canRetry,
     setError,
+    clear() { if (!canRetry) setError(''); },
     submit(path: string, body: unknown, names: Names) {
       last.current = { path, body, key: crypto.randomUUID(), names };
       return send();
