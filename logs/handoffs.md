@@ -89,7 +89,7 @@ Assumptions / not verified:
 - Claims listed above are taken from commit subjects only and were not independently checked.
 - Branch name for each commit: not verified.
 QA gate: NOT RECORDED (pre-protocol)
-Review: NOT REVIEWED
+Review: RE-CHECKED – see logs/review-recheck-2026-12-01.md (findings 6, 7: PASS; other commits in this entry not reviewed)
 Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 03:51] Builder A – database schema and repository
@@ -247,7 +247,7 @@ Assumptions / not verified:
 - Claims listed above are taken from commit subjects only and were not independently checked.
 - Whether the deferred crash tests (694e2d0) were approved: not verified.
 QA gate: NOT RECORDED (pre-protocol)
-Review: NOT REVIEWED
+Review: RE-CHECKED – see logs/review-recheck-2026-12-01.md (finding 3: PASS; other commits in this entry not reviewed)
 Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [date unknown] Auditor – GET /audit verification
@@ -270,7 +270,7 @@ Assumptions / not verified:
 - No auditor commit exists in git history. The auditor's report is transcribed in [logs/audit-2026-12-01.md](audit-2026-12-01.md) from the agent's chat report; not re-run. Its figures (76 tests, 100 seeded requests, ok: true) are the agent's claims, not re-verified here.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat)
 
 ## [2026-12-01 04:12] Reviewer / fixes – review fixes (schema, audit attribution, recovery docs, limitations)
 Branch / Commit: agent/data, main / c9cd52c, 0461855, 11bdd63, 87984e9, 38b128e
@@ -315,7 +315,7 @@ Assumptions / not verified:
 - Claims listed above are taken from commit subjects only and were not independently checked.
 - The reviewer's report and Anjan's decisions are transcribed in [logs/review-2026-12-01.md](review-2026-12-01.md) from the agent's chat report; not re-run. Fixed findings 1, 2, 3, 6, 7 are mapped to commits there; 4 and 5 were deferred. Whether each fix fully resolves its finding is not verified.
 QA gate: NOT RECORDED (pre-protocol)
-Review: NOT REVIEWED
+Review: RE-CHECKED – see logs/review-recheck-2026-12-01.md (findings 1, 2: PASS; other commits in this entry not reviewed)
 Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:18] Docs – README setup, examples, safety decisions
