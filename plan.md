@@ -1,6 +1,6 @@
 # Wallet API plan
 
-Scope comes from the wallet take-home and the updated AGENTS.md rules supplied in chat. The core moves integer paise between wallets. The plan includes mandatory idempotency, transaction references, audit, and the requested verification. The transaction order and `applyMovement()` signature below are approved.
+Scope comes from the wallet take-home and `AGENTS.md`. The core moves integer paise between wallets. The plan includes mandatory idempotency, transaction references, audit, and the requested verification. The transaction order and `applyMovement()` signature below are approved.
 
 ## Structure and ownership
 
@@ -12,16 +12,17 @@ Scope comes from the wallet take-home and the updated AGENTS.md rules supplied i
 | Builder C | `src/services/`, `src/routes/`, `src/app.ts`, `src/server.ts` | Synchronous wallet rules, request handlers, error middleware, app composition, and listener. |
 | Tester | `tests/` | Vitest validation, repository, HTTP, concurrency, and crash tests. |
 | Auditor and reviewer | Read-only | Auditor runs tests and checks `GET /audit`. Reviewer lists findings by severity against AGENTS.md and the approved contract. |
+| Docs | `README.md` | Setup, usage examples, design decisions, and known limitations. |
 
 Dependency direction is HTTP → services → repository. `src/app.ts` exports `createApp(db)` and wires in the repository without listening or issuing SQL. `src/server.ts` obtains the configured connection from Builder A's module and starts the listener. Tests inject a database and may inject the synchronous crash hook. Production startup supplies no hook.
 
 After approval, assign each agent its own branch/worktree and integrate small commits. A and B can build against the approved contract in parallel. The tester can pre-write integration tests while C implements services, then routes. Each step ends with `npm test` and a summary. All tests must pass before continuing, except pre-written integration tests before C finishes. Stop and ask before changing an approved contract, data model, transaction flow, or API shape, or after the same test fails twice. Package manifests, compiler configuration, and README lie outside the assigned builder scopes, so agree on ownership before editing them.
 
-Use the specified Node.js, TypeScript, Express, better-sqlite3, Vitest, and ulid stack. Provide `npm install`, `npm start`, and `npm test` without new dependencies outside the approved stack. The current Python service and earlier JavaScript schema draft require no edits in this planner step. The current local Python `wallet.db` has a different schema. Detect incompatible databases before changing them and stop for an approved migration or archival decision; a clean checkout creates the new database on first start.
+Use the specified Node.js, TypeScript, Express, better-sqlite3, Vitest, and ulid stack. Provide `npm install`, `npm start`, and `npm test` without new dependencies outside the approved stack.
 
 ## Data model and startup
 
-Use one local `wallet.db` file and one application process. Builder A enables foreign keys, WAL, `synchronous=FULL`, and `busy_timeout=5000`. A memory database is suitable for unit tests; use temporary files for WAL, restart, and crash tests. Use UTC ISO timestamps in a consistent format.
+Use one local database file and one application process. `WALLET_DB` selects the file and defaults to `wallet.db`. Verify the complete expected schema and `user_version` before startup writes. Initialise only a verified empty database. Reject any unsupported schema without changing the file. Builder A enables foreign keys, WAL, `synchronous=FULL`, and `busy_timeout=5000`. Use in-memory databases for unit tests and temporary files for WAL, restart, and crash tests. Use UTC ISO timestamps in a consistent format.
 
 | Table | Columns and constraints |
 | --- | --- |
@@ -50,9 +51,9 @@ Account and transaction amounts are in paise. Aggregate audit sums are decimal s
 | Status and code | Cases |
 | --- | --- |
 | `400 validation_error` | Malformed JSON or body framing, missing required body or field, non-object or unexpected fields, invalid amount/ID/name/reference, self-transfer, missing or invalid key, or duplicate key header. |
+| `400 payload_too_large` | JSON body over the 10 KB parser limit. |
 | `404 not_found` | Valid but unknown account or transaction reference, or an unregistered method/path. |
 | `409 idempotency_conflict` | Same retained key and endpoint with a different request fingerprint. |
-| `413 payload_too_large` | JSON body over the 10 KB parser limit. |
 | `415 unsupported_media_type` | Non-JSON media type for a supplied request body, or unsupported charset/encoding. |
 | `422 insufficient_funds` | Conditional debit matched zero rows after verifying the sender exists. |
 | `422 balance_limit` | Conditional credit matched zero rows after verifying the recipient exists. |
@@ -94,7 +95,7 @@ Each write uses one synchronous `runInTransaction(fn)` call backed by better-sql
 Read all audit fields in a single SQLite snapshot. Sum using exact integers and serialize aggregate sums as decimal strings.
 
 1. Compare the sum of all account balances with the sum of committed `DEPOSIT` amounts.
-2. For each `TRANSFER` reference, verify the ledger sums to zero and contains exactly the expected sender debit and recipient credit with the correct signed amounts. Count mismatched transfers so errors cannot cancel across references.
+2. Every `TRANSFER` must have exactly the expected sender debit and recipient credit, and the pair must sum to zero. Every `DEPOSIT` must have exactly one positive ledger entry matching the recorded recipient and amount. Report the count of both types of mismatch through `transfer_ledger_mismatch_count`. `transfer_ledger_sum_paise` sums only `TRANSFER` entries.
 3. Compare each account balance with the sum of that account's ledger entries, treating an empty ledger as zero. Count mismatches independently of the global totals.
 4. Count negative balances. Set `ok` only if all four checks pass.
 
@@ -113,7 +114,7 @@ Use isolated memory or file databases and ephemeral ports. Run HTTP checks throu
 | Concurrency 1 | Fund a sender with 100 paise. Release ten 30-paise requests to distinct recipients with distinct keys. Expect three `201` and seven `422`, sender balance 10, three credited recipients, and total 100. |
 | Concurrency 2 | Release ten identical requests with one key against a funded sender. Expect ten identical `201` responses and one committed transaction, one debit, and one credit. Use independent connections to the same test file for both concurrency scenarios so SQLite lock contention is exercised. |
 | Crash safety | A test hook throws after the first movement to exercise rollback. In subprocess tests, terminate after the first movement and after the key save, then reopen and verify all precommit writes disappeared. Terminate after commit before sending the response, then verify retained balances, ledger, reference, and exact replay after restart. Include deposit and transfer paths. |
-| Audit | Check empty and clean databases. Use isolated corruption fixtures for a missing or wrong transfer ledger leg, a per-account balance drift that preserves global totals, an incorrect deposit total, and a negative balance. Check the individual counters and `ok: false`. |
+| Audit | Check empty and clean databases. Use isolated corruption fixtures for a missing or wrong transfer ledger leg, a deposit ledger entry credited to the wrong account, a per-account balance drift that preserves global totals, an incorrect deposit total, and a negative balance. Check the individual counters and `ok: false`. |
 
 ## README outline
 
