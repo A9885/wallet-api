@@ -178,3 +178,26 @@ h3 { margin: 0 0 16px; font-size: 1.05rem; }
 .from-wrap input { padding-left: 44px; background: var(--bg); text-overflow: ellipsis; }
 .amount-wrap + .error { margin-bottom: 4px; }
 #transfer-card .amount-wrap { margin-bottom: 16px; }
+
+/* ---------- history ---------- */
+.filters { display: flex; gap: 12px; flex-wrap: wrap; flex: 1 1 320px; justify-content: flex-end; }
+.search { position: relative; flex: 1 1 220px; max-width: 360px; }
+.search .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.search input { padding-left: 38px; }
+.filters select { width: auto; min-width: 170px; }
+.empty { padding: 24px 0 8px; text-align: center; }
+.table-wrap { overflow-x: auto; border-radius: var(--radius-sm); }
+table.tx { width: 100%; border-collapse: collapse; min-width: 640px; }
+.tx th { text-align: left; font-size: 0.9rem; padding: 12px 14px; background: var(--bg); }
+.tx th:first-child { border-radius: 10px 0 0 10px; }
+.tx th:last-child { border-radius: 0 10px 10px 0; }
+.tx td { padding: 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.tx tbody tr:last-child td { border-bottom: 0; }
+.tx .num { text-align: right; }
+.nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 9px; border-radius: 999px; font-size: 0.9rem; font-weight: 600; }
+.pill.good { background: var(--good-bg); color: var(--good); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.who { display: block; margin-top: 2px; }
+button.copy { padding: 4px; border: 0; background: transparent; color: var(--muted); vertical-align: middle; }
+button.copy:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-fg); }
