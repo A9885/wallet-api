@@ -1,0 +1,103 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Router, type Request } from 'express';
+import type { AccountRecord, AccountResponse, AppOptions, AuditResponse, Repository, TransactionResponse } from '../contracts.ts';
+import { NotFoundError, UnsupportedMediaTypeError } from '../errors.ts';
+import { createWalletService } from '../services/wallet.ts';
+import {
+  validateAccountId,
+  validateCreateAccountBody,
+  validateDepositBody,
+  validateIdempotencyKey,
+  validateTransactionId,
+  validateTransferBody,
+} from '../validation/index.ts';
+
+const jsonBodies = new WeakMap<IncomingMessage, { bytes: Buffer; encoding: string }>();
+
+export function captureJsonBody(request: IncomingMessage, _response: ServerResponse, bytes: Buffer, encoding: string): void {
+  jsonBodies.set(request, { bytes, encoding });
+}
+
+function jsonBody(request: Request): Uint8Array {
+  const hasBody = request.headers['transfer-encoding'] !== undefined
+    || Number(request.headers['content-length']) > 0;
+  const body = jsonBodies.get(request);
+
+  if (hasBody && !request.is('application/json')) {
+    throw new UnsupportedMediaTypeError('Request body must be JSON');
+  }
+  if (body !== undefined && body.encoding !== 'utf-8') {
+    throw new UnsupportedMediaTypeError('JSON request body must use UTF-8');
+  }
+  return body?.bytes ?? new Uint8Array();
+}
+
+function idempotencyKey(request: Request): string {
+  const values = request.headersDistinct['idempotency-key'];
+  return validateIdempotencyKey(values?.length === 1 ? values[0] : undefined);
+}
+
+function accountResponse({ id, name, balance_paise, created_at }: AccountRecord): AccountResponse {
+  return { id, name, balance: balance_paise, created_at };
+}
+
+export function createRoutes(repository: Repository, options?: AppOptions): Router {
+  const router = Router();
+  const wallet = createWalletService(repository, options);
+
+  router.post('/accounts', (request, response) => {
+    jsonBody(request);
+    const { name } = validateCreateAccountBody(request.body);
+    const account = repository.createAccount(name ?? null, new Date().toISOString());
+    response.status(201).json(accountResponse(account));
+  });
+
+  router.post('/accounts/:id/deposit', (request, response) => {
+    const id = validateAccountId(request.params.id);
+    const body = validateDepositBody(request.body, jsonBody(request));
+    const result = wallet.deposit(id, body.amount, idempotencyKey(request), body);
+    response.status(result.status).json(result.body);
+  });
+
+  router.post('/transfers', (request, response) => {
+    const body = validateTransferBody(request.body, jsonBody(request));
+    const result = wallet.transfer(body.from, body.to, body.amount, idempotencyKey(request), body);
+    response.status(result.status).json(result.body);
+  });
+
+  router.get('/accounts/:id', (request, response) => {
+    const account = repository.getAccount(validateAccountId(request.params.id));
+    if (account === undefined) {
+      throw new NotFoundError('Account not found');
+    }
+    response.json(accountResponse(account));
+  });
+
+  router.get('/transfers/:transactionId', (request, response) => {
+    const record = repository.getTransfer(validateTransactionId(request.params.transactionId));
+    if (record === undefined) {
+      throw new NotFoundError('Transaction not found');
+    }
+    const { id: _id, ...transaction }: typeof record = record;
+    response.json(transaction satisfies TransactionResponse);
+  });
+
+  router.get('/audit', (_request, response) => {
+    const snapshot = repository.auditSnapshot();
+    const audit: AuditResponse = {
+      ...snapshot,
+      ok: snapshot.total_balance_paise === snapshot.total_deposited_paise
+        && snapshot.transfer_ledger_sum_paise === '0'
+        && snapshot.transfer_ledger_mismatch_count === 0
+        && snapshot.account_balance_mismatch_count === 0
+        && snapshot.negative_balance_count === 0,
+    };
+    response.json(audit);
+  });
+
+  router.use(() => {
+    throw new NotFoundError('Route not found');
+  });
+
+  return router;
+}
