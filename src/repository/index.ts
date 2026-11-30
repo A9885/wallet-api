@@ -57,15 +57,15 @@ export function createRepository(db: Database): Repository {
   const deposits = db.prepare<[], { amount_paise: bigint }>(`
     SELECT amount_paise FROM transfers WHERE type = 'DEPOSIT'
   `).safeIntegers();
-  const transferMismatches = db.prepare<[], { count: number }>(`
+  const ledgerMismatches = db.prepare<[], { count: number }>(`
     SELECT COUNT(*) AS count FROM (
       SELECT t.transaction_id
       FROM transfers t LEFT JOIN ledger_entries l USING (transaction_id)
-      WHERE t.type = 'TRANSFER'
       GROUP BY t.transaction_id
-      HAVING COUNT(l.id) <> 2
-        OR COUNT(CASE WHEN l.account_id = t.from_id AND l.delta_paise = -t.amount_paise THEN 1 END) <> 1
+      HAVING COUNT(l.id) <> CASE WHEN t.type = 'DEPOSIT' THEN 1 ELSE 2 END
         OR COUNT(CASE WHEN l.account_id = t.to_id AND l.delta_paise = t.amount_paise THEN 1 END) <> 1
+        OR (t.type = 'TRANSFER'
+          AND COUNT(CASE WHEN l.account_id = t.from_id AND l.delta_paise = -t.amount_paise THEN 1 END) <> 1)
     )
   `);
 
@@ -93,7 +93,7 @@ export function createRepository(db: Database): Repository {
       total_balance_paise: `${balanceSum}`,
       total_deposited_paise: `${depositSum}`,
       transfer_ledger_sum_paise: `${transferLedgerSum}`,
-      transfer_ledger_mismatch_count: transferMismatches.get()!.count,
+      transfer_ledger_mismatch_count: ledgerMismatches.get()!.count,
       account_balance_mismatch_count: balanceMismatches,
       negative_balance_count: negativeBalances,
     };
