@@ -169,3 +169,12 @@ h3 { margin: 0 0 16px; font-size: 1.05rem; }
 .chip.on, .chip.on:hover:not(:disabled) { background: var(--accent); color: #fff; border-color: var(--accent); }
 .cta { width: 100%; padding: 13px 16px; font-size: 1.05rem; }
 .row .cta { flex: 1 1 auto; width: auto; }
+
+/* ---------- transfer ---------- */
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 480px) { .two { grid-template-columns: 1fr; } }
+.from-wrap { position: relative; }
+.from-wrap .avatar.sm { position: absolute; left: 7px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; font-size: 0.7rem; background: var(--accent-soft); color: var(--accent-fg); }
+.from-wrap input { padding-left: 44px; background: var(--bg); text-overflow: ellipsis; }
+.amount-wrap + .error { margin-bottom: 4px; }
+#transfer-card .amount-wrap { margin-bottom: 16px; }
