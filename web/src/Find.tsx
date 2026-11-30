@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react';
+import CardHead from './CardHead';
+import Icon from './Icon';
 import { ApiError, accountName, api } from './api';
 import { formatRupees } from './money';
 import type { Account, Transaction } from './types';
@@ -30,11 +32,12 @@ export default function Find({ accounts }: { accounts: Account[] }) {
   }
 
   return (
-    <section className="card" aria-labelledby="find-h">
-      <h3 id="find-h">Find a transfer</h3>
+    <section id="find-card" className="card" aria-labelledby="find-h">
+      <CardHead icon="search" id="find-h" title="Find a transfer" subtitle="Look up any transaction by its reference" />
       <form onSubmit={submit} noValidate>
         <div className="field">
           <label htmlFor="find-ref">Reference</label>
+          <div className="row nowrap-row">
           <input
             id="find-ref"
             value={ref}
@@ -43,9 +46,10 @@ export default function Find({ accounts }: { accounts: Account[] }) {
             aria-invalid={!!error}
             aria-describedby={error ? 'find-err' : undefined}
           />
+          <button type="submit" disabled={pending}>{pending ? 'Searching…' : <><Icon name="search" size={18} /> Find</>}</button>
+          </div>
           {error && <p className="error" id="find-err">{error}</p>}
         </div>
-        <button type="submit" disabled={pending}>{pending ? 'Searching…' : 'Find'}</button>
       </form>
       {tx && (
         <dl className="receipt" aria-label="Receipt">

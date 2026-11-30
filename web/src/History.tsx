@@ -91,7 +91,7 @@ export default function History({ accounts, selectedId, version }: Props) {
                   <tr key={r.transaction_id}>
                     <td className="muted">{i + 1}</td>
                     <td>
-                      <span className={`pill ${out ? 'bad' : 'good'}`}>
+                      <span className={`pill ${out ? 'bad' : 'good'}${r.direction === 'received' ? ' in' : ''}`}>
                         <Icon name={r.direction === 'deposit' ? 'download' : 'arrow-up-right'} size={14} />
                         {label}
                       </span>

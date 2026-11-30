@@ -201,3 +201,21 @@ table.tx { width: 100%; border-collapse: collapse; min-width: 640px; }
 .who { display: block; margin-top: 2px; }
 button.copy { padding: 4px; border: 0; background: transparent; color: var(--muted); vertical-align: middle; }
 button.copy:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-fg); }
+.pill.in .icon { transform: rotate(180deg); }
+
+/* ---------- find ---------- */
+.nowrap-row { flex-wrap: nowrap; align-items: stretch; }
+.nowrap-row input { flex: 1 1 auto; min-width: 0; }
+.nowrap-row button { flex: none; }
+dl.receipt { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 16px 0 0; padding: 16px; border-radius: var(--radius-sm); background: var(--bg); border: 1px solid var(--border); }
+dl.receipt dt { color: var(--muted); }
+dl.receipt dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ---------- responsive polish ---------- */
+@media (max-width: 719px) {
+  .card { padding: 16px; }
+  .filters { justify-content: stretch; }
+  .search { max-width: none; }
+  .filters > div:last-child { flex: 1 1 100%; }
+  .filters select { width: 100%; }
+}
