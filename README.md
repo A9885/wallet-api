@@ -1,6 +1,6 @@
 # Wallet API
 
-Run `python3 wallet.py` with Python 3.11 or later. The API listens on `http://127.0.0.1:8000` and saves balances in `wallet.db`. Run tests with `python3 -m unittest`.
+Run `python3 wallet.py` with Python 3.11 or later. Open `http://127.0.0.1:8000/` for the endpoint list. Balances are saved in `wallet.db`. Run tests with `python3 -m unittest`.
 
 | Request | JSON body | Success |
 | --- | --- | --- |

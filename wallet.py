@@ -82,6 +82,14 @@ class WalletHandler(BaseHTTPRequestHandler):
 
     def dispatch(self):
         path = self.path.partition("?")[0]
+        if self.command == "GET" and path == "/":
+            return 200, {"endpoints": [
+                "POST /accounts",
+                "POST /accounts/{id}/deposit",
+                "POST /transfers",
+                "GET /accounts/{id}",
+            ]}
+
         if self.command == "POST" and path == "/accounts":
             with closing(sqlite3.connect(self.database)) as db, db:
                 account_id = db.execute("INSERT INTO accounts DEFAULT VALUES").lastrowid
