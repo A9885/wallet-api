@@ -76,7 +76,7 @@ h1, h2, h3, p { margin: 0; }
 .amount.sent { color: var(--bad); }
 .ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; font-variant-numeric: tabular-nums; word-break: break-all; }
 
-.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-lg); box-shadow: var(--shadow); scroll-margin-top: 16px; }
+.card { min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-lg); box-shadow: var(--shadow); scroll-margin-top: 16px; }
 .badge { display: inline-block; padding: 2px 12px; border-radius: 999px; font-size: 0.875rem; font-weight: 600; }
 .badge.good { background: var(--good-bg); color: var(--good); }
 .badge.bad { background: var(--bad-bg); color: var(--bad); }
@@ -161,7 +161,7 @@ button.small { padding: 2px 10px; font-size: 0.8rem; }
 .topbar { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space); }
 .topbar h1 { font-size: 2rem; line-height: 1.2; font-weight: 800; overflow-wrap: anywhere; }
 .top-avatar { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-fg); font-weight: 700; }
-.stack { display: grid; gap: var(--space-lg); min-width: 0; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); min-width: 0; }
 
 @media (max-width: 719px) {
   .app { grid-template-columns: 1fr; }
@@ -203,8 +203,8 @@ button.small { padding: 2px 10px; font-size: 0.8rem; }
 .q-tile:hover:not(:disabled) { background: var(--accent-soft); }
 .q-tile.primary, .q-tile.primary:hover:not(:disabled) { background: var(--accent); color: #fff; border-color: var(--accent); }
 .q-tile.primary:hover:not(:disabled) { background: var(--accent-hover); }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-lg); align-items: start; }
-@media (max-width: 899px) { .pair { grid-template-columns: 1fr; } }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-lg); align-items: start; }
+@media (max-width: 899px) { .pair { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 719px) { .big { font-size: 2.25rem; } .hero { padding: 20px 16px; } .q-tile { flex: 1 1 96px; min-width: 0; } }
 
 /* ---------- card heads, amount field, chips ---------- */
