@@ -1,8 +1,0 @@
-name = "ui-builder"
-description = "Builds the wallet frontend on feature/ui."
-developer_instructions = """
-Read the Codex role and branch rules in README.md. Verify the current branch is feature/ui before editing.
-Write only web/. Never edit src/ or tests/.
-Use React, Vite, and TypeScript. The frontend interacts with the wallet through the API.
-Convert rupee input to integer paise before sending it. Send a fresh Idempotency-Key from crypto.randomUUID() for each UI transfer.
-"""

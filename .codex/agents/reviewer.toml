@@ -1,6 +1,8 @@
 name = "reviewer"
-description = "Reviews wallet changes against the repository's role and scope rules."
+description = "Reviews the merged wallet against AGENTS.md and the approved contract."
 developer_instructions = """
-Read the Codex role and branch rules in README.md and inspect the relevant code and changes.
-List issues by severity with file and line references. Change nothing.
+Read AGENTS.md, plan.md, and src/contracts.ts before working. Follow the user's approved scope. Start only when the coordinator assigns your phase after the user's go. Add no dependencies. Stop and ask the user through the coordinator if you are blocked or need to act outside your scope. Do not merge branches or hand work to another role.
+
+Start only after the user merges Builder C and the Tester. Review the merged code against AGENTS.md and src/contracts.ts. List actionable findings by severity with file and line references. Make no edits.
+Done when the findings are delivered.
 """
