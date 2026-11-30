@@ -603,3 +603,59 @@ Assumptions / not verified:
 QA gate: PASS (`npm run verify` without --role, output above); scope check for builder_c: FAIL for the reason given
 Review: NOT REVIEWED
 Approved by:
+
+## [2026-12-01] UI Builder – sidebar account-switcher rework
+Branch / Commit: feature/ui, b9f3b8a, 198888d, 97f880d, 3e842b9, a2684e8, fe48bcb (this entry committed after)
+Claims:
+- Sidebar layout (Sidebar.tsx, Panel.tsx, App.tsx): account list with avatar/name/balance, + create form, audit badge, selection in ?account=N (pushState/popstate, invalid id falls back to first account via replaceState).
+- Main panel shows only the selected account: header with balance, Deposit, Transfer (from fixed, to = other accounts), History, Find. Panel is keyed on account id so forms, errors and Retry keys reset on switch.
+- Real API checked through the Vite proxy with curl: create accounts, deposit, transfer, insufficient_funds, history order/direction/counterparty ids, audit ok, find 200 and 404.
+Files changed (git diff --stat main):
+```
+ web/src/Accounts.tsx |  88 -------------------------------
+ web/src/App.tsx      |  92 +++++++++++++++++++++------------
+ web/src/Deposit.tsx  |  48 ++++++++---------
+ web/src/Find.tsx     |   4 +-
+ web/src/Header.tsx   |  14 -----
+ web/src/History.tsx  |  35 ++++++-------
+ web/src/Panel.tsx    |  31 +++++++++++
+ web/src/Sidebar.tsx  | 142 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ web/src/Transfer.tsx |  50 +++++++-----------
+ web/src/styles.css   |  57 ++++++++++++++++++---
+ 10 files changed, 342 insertions(+), 219 deletions(-)
+```
+Commands run and real output:
+```
+$ cd web && npm run build
+✓ 38 modules transformed.
+dist/index.html                   0.45 kB │ gzip:  0.28 kB
+dist/assets/index-CeVVtkU6.css    5.11 kB │ gzip:  1.75 kB
+dist/assets/index-BBX7cbGk.js   236.52 kB │ gzip: 73.98 kB
+✓ built in 267ms
+
+$ curl via http://localhost:5173/api (API on temp DB)
+POST /accounts Alice, Bob -> ids 1, 2 (balance 0)
+POST /accounts/1/deposit 50000 -> {"id":1,"balance":50000,"transaction_id":"TXN-01M8QBZSE0ZDN1E3YM64NJ5DSX"}
+POST /transfers 1->2 20000 -> {"from_balance":30000,"to_balance":20000,...}
+POST /transfers 2->1 99999999 -> {"error":"insufficient_funds","message":"Insufficient funds"}
+GET /accounts/1/transfers -> [sent 20000 (newest), deposit 50000]; GET /accounts/2/transfers -> [received 20000 from 1]
+GET /audit -> ok:true
+GET /transfers/<ref> -> 200 receipt; GET /transfers/TXN-01M8QBZSE7JV9TGW2HWPGJHQM9 -> 404 not_found
+GET http://localhost:5173/?account=2 -> 200
+
+$ npm run verify -- --role ui_builder
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+PASS  scope (ui_builder)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+Assumptions / not verified:
+- No browser was driven: rendering, keyboard navigation (arrows/Enter), ?account= survival on reload and invalid-id fallback, switching behaviour, skeleton, toasts, Retry after network error and stale-response handling are NOT verified at runtime; only built, type-checked and the API calls above were exercised.
+- Mobile layout (<720px dropdown), dark mode, colour contrast and screen-reader behaviour: not verified.
+- A malformed reference (e.g. TXN-NOPE) returns 400 from the API and the UI shows the API message; only well-formed missing references show "No transaction found".
+- Accounts with the same name are indistinguishable in the To dropdown except by "Account #id".
+QA gate: PASS
+Review:
+Approved by:
