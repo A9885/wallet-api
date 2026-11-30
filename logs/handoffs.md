@@ -90,7 +90,7 @@ Assumptions / not verified:
 - Branch name for each commit: not verified.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 03:51] Builder A – database schema and repository
 Branch / Commit: agent/data (merged by f276317, a3c0dcf) / 322f5bf, 77e7fb6
@@ -118,7 +118,7 @@ Assumptions / not verified:
 - That 322f5bf was authored in the agent/data worktree: not verified.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 03:52] Builder B – request validation and HTTP error mapping
 Branch / Commit: agent/validation (merged by 520d649) / 7d8a76c
@@ -143,7 +143,7 @@ Assumptions / not verified:
 - Claims listed above are taken from commit subjects only and were not independently checked.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 03:59] Builder C – atomic wallet mutations (services)
 Branch / Commit: agent/api / 30c036a
@@ -166,7 +166,7 @@ Assumptions / not verified:
 - Merge into main of agent/api: not verified.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:09] Builder C – routes
 Branch / Commit: agent/api / de7631d
@@ -189,7 +189,7 @@ Assumptions / not verified:
 - Note: an illustrative template example mentioning typecheck/75 tests was pasted during setup; it was not a Builder C report. Builder C's actual report claimed 75 tests passed in a combined checkout of agent/api and agent/tests; not re-verified at this commit.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:10] Builder C – Express app and local server wiring
 Branch / Commit: agent/api / 77acc18
@@ -213,7 +213,7 @@ Assumptions / not verified:
 - agent/api tip 293f46a ("Read the wallet database path from WALLET_DB") is not an ancestor of main. `git diff main agent/api -- src/server.ts` is empty and main reads process.env.WALLET_DB, so main has the same behavior. Why the commit was not merged: not verified.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:28] Tester – integration tests
 Branch / Commit: agent/tests (merged by a60ea14, d793b77) / 60c7b97, e124ade, 694e2d0
@@ -248,7 +248,7 @@ Assumptions / not verified:
 - Whether the deferred crash tests (694e2d0) were approved: not verified.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [date unknown] Auditor – GET /audit verification
 Branch / Commit: none recorded / none
@@ -314,7 +314,7 @@ Assumptions / not verified:
 - No reviewer report exists in the repo. What the review found and which findings these commits resolve: not verified.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:18] Docs – README setup, examples, safety decisions
 Branch / Commit: agent/data (merged by f276317) / 437bbbe
@@ -337,7 +337,7 @@ Assumptions / not verified:
 - README examples were not re-run.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:39] UI Builder – React + Vite wallet UI in web/
 Branch / Commit: feature/ui (merged by 0f3fb4b) / 47d1927, 9ec027c, 5c4e80f, 28dcb1c, b101af8, 69c165e, a1121f1, dc7787a, dbb7c29
@@ -658,4 +658,4 @@ Assumptions / not verified:
 - Accounts with the same name are indistinguishable in the To dropdown except by "Account #id".
 QA gate: PASS
 Review:
-Approved by:
+Approved by: Anjan
