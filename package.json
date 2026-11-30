@@ -7,7 +7,9 @@
   },
   "scripts": {
     "test": "vitest run",
-    "start": "tsx src/server.ts"
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "verify": "node scripts/verify.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

@@ -45,3 +45,27 @@ Dedicated definitions live in `.codex/agents/`. Use `Act as the <role> role` to 
 - Run Builder A, Builder B, and the tester after approval. Builder C starts after the data and validation changes are merged. Run the auditor, reviewer, and docs work after the API and integration tests are merged. Honor user approval gates and assign review fixes to their owners.
 - Run `npm test` after each change. Prewritten integration tests may fail until the corresponding implementation is merged. Report any failure and stop after the same test fails twice. Verify the complete suite before reporting a merged change as done.
 - Ask before changing an approved contract, transaction order, schema, or API shape, adding dependencies, or working outside the assigned files.
+
+## Handoff protocol
+
+Every step ends with a recorded handoff in `logs/handoffs.md`. The log is append-only: never edit or delete an earlier entry except to add its review and approval lines.
+
+- **Entry.** After every step, the agent appends one entry using the template below: claims, branch and commit, `git diff --stat main`, every command run with its real output, and anything assumed or not verified. Paste output as it was printed. Never summarize or retype it.
+- **Done means verified.** An agent may report "done" only after `npm run verify` passes, and must paste its real output in the entry. If it fails, the entry records `QA gate: FAIL` and the step is not done. Pass `--role <role>` so the scope check runs. Role ownership lives in `scripts/ownership.json` and must match the table above.
+- **Review before the next step.** Before the next agent starts, the Reviewer checks the entry against the evidence: the commit exists, the files match `git diff --stat main`, and the test totals match a fresh `npm test` run. Any mismatch is recorded as `FALSE COMPLETION` in the Review line and the step goes back to its owner.
+- **Approval.** The user approves every handoff. Record `Approved by: Anjan` or `Rejected: <reason>`. No agent starts the next step without an approved entry. An agent never writes the approval line for the user.
+- **Nothing unverified is a claim.** Anything not run or not checked goes under "Assumptions / not verified", not under "Claims".
+
+Template:
+
+```
+## [date time] <Role> – <step>
+Branch / Commit:
+Claims:
+Files changed (git diff --stat main):
+Commands run and real output:
+Assumptions / not verified:
+QA gate: PASS/FAIL
+Review: ACCEPTED/REJECTED – reason
+Approved by:
+```

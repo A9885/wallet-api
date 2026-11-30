@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { IdempotencyRecord, Repository, TransactionId } from '../../contracts.ts';
+import type { IdempotencyRecord, Repository, TransactionId, TransactionResponse } from '../../contracts.ts';
 import { openDb } from '../../db.ts';
 import { createRepository } from '../index.ts';
 
@@ -172,9 +172,9 @@ describe('account reads', () => {
   });
   afterEach(() => db.close());
 
-  const move = (id: string, type: 'DEPOSIT' | 'TRANSFER', from: number | null, to: number, amount: number, at: string) =>
+  const move = (id: TransactionId, type: 'DEPOSIT' | 'TRANSFER', from: number | null, to: number, amount: number, at: string) =>
     repo.runInTransaction(() => {
-      repo.insertTransfer({ transaction_id: id, type, from_id: from, to_id: to, amount_paise: amount, created_at: at });
+      repo.insertTransfer({ transaction_id: id, type, from_id: from, to_id: to, amount_paise: amount, created_at: at } as TransactionResponse);
       if (from !== null) expect(repo.applyMovement(from, -amount, id)).toBe(true);
       expect(repo.applyMovement(to, amount, id)).toBe(true);
     });
