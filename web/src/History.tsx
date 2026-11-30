@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import CardHead from './CardHead';
 import Icon from './Icon';
-import { accountName, api } from './api';
+import { api, labelOf } from './api';
 import { formatRupees } from './money';
 import type { Account, AccountTransfer } from './types';
 
@@ -26,7 +26,7 @@ export default function History({ accounts, selectedId, version }: Props) {
     return () => { stale = true; };
   }, [selectedId, version]);
 
-  const nameOf = (id: number) => accountName(accounts.find((a) => a.id === id), id);
+  const nameOf = (id: number) => labelOf(accounts.find((a) => a.id === id), id);
 
   async function copy(ref: string) {
     try {
@@ -85,7 +85,7 @@ export default function History({ accounts, selectedId, version }: Props) {
             <tbody>
               {shown.map((r, i) => {
                 const out = r.direction === 'sent';
-                const label = r.direction === 'deposit' ? 'Deposit' : out ? 'Transfer' : 'Received';
+                const label = r.direction === 'deposit' ? 'Deposit' : out ? 'Sent' : 'Received';
                 const other = r.direction === 'sent' ? `to ${nameOf(r.to)}` : r.direction === 'received' ? `from ${nameOf(r.from!)}` : '';
                 return (
                   <tr key={r.transaction_id}>
