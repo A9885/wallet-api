@@ -45,6 +45,10 @@ Account creation returns `201` and a zero balance. Deposits return `200`, and tr
 
 The transfer leaves Alice with 30,000 paise and Bob with 20,000. On a fresh database, the audit reports total deposits and balances of `"50000"`, a transfer ledger sum of `"0"`, zero mismatches, and `ok: true`. Audit totals are decimal strings to preserve exact values in JSON.
 
+## Running the UI
+
+Start the API with `npm start`, then in another terminal run `cd web && npm install && npm run dev` and open the printed URL (default `http://localhost:5173`). The dev server proxies `/api/*` to `http://127.0.0.1:3000`, so the browser makes no cross-origin calls. Run `npm run build` in `web/` to type-check and produce a static build in `web/dist`.
+
 ## Design decisions
 
 - Amounts are positive integers in paise, capped at 100,000,000 per deposit or transfer. A balance is capped at 1,000,000,000 paise. Conditional updates enforce both the debit floor and the credit cap, with SQLite constraints as a backstop.

@@ -1,0 +1,34 @@
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string) {
+    super(message);
+  }
+}
+
+/** Thrown when fetch itself fails (server down, offline). */
+export class NetworkError extends Error {}
+
+export async function api<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  opts: { body?: unknown; key?: string } = {},
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (opts.key) headers['Idempotency-Key'] = opts.key;
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method,
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    });
+  } catch {
+    throw new NetworkError("Couldn't reach the server");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? 'Request failed');
+  return data as T;
+}
+
+export const accountName = (a: { id: number; name: string | null } | undefined, id?: number) =>
+  a?.name ?? `Account #${a?.id ?? id}`;

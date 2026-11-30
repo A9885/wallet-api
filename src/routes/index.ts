@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Router, type Request } from 'express';
-import type { AccountRecord, AccountResponse, AppOptions, AuditResponse, Repository, TransactionResponse } from '../contracts.ts';
+import type { AccountReadRepository, AccountRecord, AccountResponse, AccountTransferResponse, AppOptions, AuditResponse, TransactionResponse } from '../contracts.ts';
 import { NotFoundError, UnsupportedMediaTypeError } from '../errors.ts';
 import { createWalletService } from '../services/wallet.ts';
 import {
@@ -41,7 +41,7 @@ function accountResponse({ id, name, balance_paise, created_at }: AccountRecord)
   return { id, name, balance: balance_paise, created_at };
 }
 
-export function createRoutes(repository: Repository, options?: AppOptions): Router {
+export function createRoutes(repository: AccountReadRepository, options?: AppOptions): Router {
   const router = Router();
   const wallet = createWalletService(repository, options);
 
@@ -63,6 +63,23 @@ export function createRoutes(repository: Repository, options?: AppOptions): Rout
     const body = validateTransferBody(request.body, jsonBody(request));
     const result = wallet.transfer(body.from, body.to, body.amount, idempotencyKey(request), body);
     response.status(result.status).json(result.body);
+  });
+
+  router.get('/accounts', (_request, response) => {
+    response.json(repository.listAccounts().map(accountResponse));
+  });
+
+  router.get('/accounts/:id/transfers', (request, response) => {
+    const id = validateAccountId(request.params.id);
+    if (repository.getAccount(id) === undefined) {
+      throw new NotFoundError('Account not found');
+    }
+    response.json(repository.listAccountTransactions(id).map((t): AccountTransferResponse => {
+      const { transaction_id, created_at, to_id: to, amount_paise: amount } = t;
+      return t.type === 'DEPOSIT'
+        ? { transaction_id, created_at, type: 'DEPOSIT', from: null, to, amount, direction: 'deposit' }
+        : { transaction_id, created_at, type: 'TRANSFER', from: t.from_id, to, amount, direction: t.from_id === id ? 'sent' : 'received' };
+    }));
   });
 
   router.get('/accounts/:id', (request, response) => {

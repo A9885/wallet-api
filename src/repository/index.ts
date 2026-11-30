@@ -1,5 +1,6 @@
 import type { Database } from 'better-sqlite3';
 import type {
+  AccountReadRepository,
   AccountRecord,
   AuditSnapshot,
   IdempotencyEndpoint,
@@ -12,13 +13,21 @@ import type {
 
 const MAX_BALANCE: typeof import('../contracts.ts').MAX_BALANCE = 1_000_000_000;
 
-export function createRepository(db: Database): Repository {
+export function createRepository(db: Database): AccountReadRepository {
   const createAccount = db.prepare<[string | null, string], AccountRecord>(`
     INSERT INTO accounts (name, created_at) VALUES (?, ?)
     RETURNING id, name, balance_paise, created_at
   `);
   const getAccount = db.prepare<[number], AccountRecord>(`
     SELECT id, name, balance_paise, created_at FROM accounts WHERE id = ?
+  `);
+  const listAccounts = db.prepare<[], AccountRecord>(`
+    SELECT id, name, balance_paise, created_at FROM accounts ORDER BY id ASC
+  `);
+  const listAccountTransactions = db.prepare<[number, number], TransferRecord>(`
+    SELECT id, transaction_id, type, from_id, to_id, amount_paise, created_at
+    FROM transfers WHERE from_id = ? OR to_id = ?
+    ORDER BY created_at DESC, id DESC
   `);
   const moveBalance = db.prepare<{ accountId: number; delta: number; maxBalance: number }>(`
     UPDATE accounts SET balance_paise = balance_paise + @delta
@@ -105,6 +114,12 @@ export function createRepository(db: Database): Repository {
     },
     getAccount(id) {
       return getAccount.get(id);
+    },
+    listAccounts() {
+      return listAccounts.all();
+    },
+    listAccountTransactions(id) {
+      return listAccountTransactions.all(id, id);
     },
     applyMovement(accountId, deltaPaise, transactionId) {
       if (!db.inTransaction) throw new Error('Movement requires an active transaction');

@@ -1,0 +1,5 @@
+name = "ui_builder"
+description = "UI Builder owns the React + Vite wallet web app in web/ on feature/ui."
+developer_instructions = """
+Read AGENTS.md, plan.md, and src/contracts.ts before working. Use the exact field names from src/contracts.ts. Edit only web/ (plus the "Running the UI" section of README.md when assigned). Never edit src/, tests/, or the contract. Allowed dependencies: react, react-dom, vite, @vitejs/plugin-react, typescript, @types/react, @types/react-dom. Ask the user before adding any other. Reach the API only through the Vite dev proxy (/api -> http://127.0.0.1:3000); make no CORS changes. Report API or contract mismatches instead of fixing them. Commit after each section with scoped commits; do not merge or push.
+"""

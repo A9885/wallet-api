@@ -161,3 +161,53 @@ describe('wallet repository', () => {
     });
   });
 });
+
+describe('account reads', () => {
+  let db: ReturnType<typeof openDb>;
+  let repo: ReturnType<typeof createRepository>;
+
+  beforeEach(() => {
+    db = openDb(':memory:');
+    repo = createRepository(db);
+  });
+  afterEach(() => db.close());
+
+  const move = (id: string, type: 'DEPOSIT' | 'TRANSFER', from: number | null, to: number, amount: number, at: string) =>
+    repo.runInTransaction(() => {
+      repo.insertTransfer({ transaction_id: id, type, from_id: from, to_id: to, amount_paise: amount, created_at: at });
+      if (from !== null) expect(repo.applyMovement(from, -amount, id)).toBe(true);
+      expect(repo.applyMovement(to, amount, id)).toBe(true);
+    });
+
+  it('lists no accounts when empty', () => {
+    expect(repo.listAccounts()).toEqual([]);
+  });
+
+  it('lists named and unnamed accounts by ascending ID', () => {
+    const a = repo.createAccount('Asha', timestamp);
+    const b = repo.createAccount(null, timestamp);
+    expect(repo.listAccounts()).toEqual([a, b]);
+    expect(repo.listAccounts().map((x) => x.name)).toEqual(['Asha', null]);
+  });
+
+  it('returns deposit, sent and received history, newest first with row ID tie-break', () => {
+    const a = repo.createAccount('A', timestamp).id;
+    const b = repo.createAccount(null, timestamp).id;
+    const c = repo.createAccount(null, timestamp).id;
+    move('TXN-1', 'DEPOSIT', null, a, 500, '2026-01-01T00:00:01.000Z');
+    move('TXN-2', 'TRANSFER', a, b, 100, '2026-01-01T00:00:02.000Z');
+    move('TXN-3', 'TRANSFER', a, b, 50, '2026-01-01T00:00:02.000Z'); // created_at tie with TXN-2
+    move('TXN-4', 'DEPOSIT', null, c, 10, '2026-01-01T00:00:09.000Z'); // unrelated
+
+    expect(repo.listAccountTransactions(a).map((t) => t.transaction_id)).toEqual(['TXN-3', 'TXN-2', 'TXN-1']);
+    expect(repo.listAccountTransactions(b).map((t) => t.transaction_id)).toEqual(['TXN-3', 'TXN-2']);
+    expect(repo.listAccountTransactions(a)[2]).toMatchObject({ type: 'DEPOSIT', from_id: null, to_id: a, amount_paise: 500 });
+    expect(repo.listAccountTransactions(b)[0]).toMatchObject({ type: 'TRANSFER', from_id: a, to_id: b, amount_paise: 50 });
+    expect(repo.listAccountTransactions(c).map((t) => t.transaction_id)).toEqual(['TXN-4']);
+  });
+
+  it('returns empty history for a known account with none', () => {
+    const a = repo.createAccount('A', timestamp).id;
+    expect(repo.listAccountTransactions(a)).toEqual([]);
+  });
+});

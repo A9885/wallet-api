@@ -30,6 +30,8 @@ export interface AccountResponse {
   created_at: UtcTimestamp;
 }
 
+export type ListAccountsResponse = AccountResponse[];
+
 export interface DepositResponse {
   id: AccountId;
   balance: number;
@@ -53,6 +55,16 @@ export type TransactionResponse = TransactionFields & (
   | { type: 'DEPOSIT'; from_id: null }
   | { type: 'TRANSFER'; from_id: AccountId }
 );
+
+export type AccountTransferResponse = Pick<TransactionResponse, 'transaction_id' | 'created_at'> & {
+  to: AccountId;
+  amount: number;
+} & (
+  | { type: 'DEPOSIT'; from: null; direction: 'deposit' }
+  | { type: 'TRANSFER'; from: AccountId; direction: 'sent' | 'received' }
+);
+
+export type ListAccountTransfersResponse = AccountTransferResponse[];
 
 export interface AuditSnapshot {
   total_balance_paise: DecimalPaise;
@@ -145,6 +157,13 @@ export interface Repository {
   auditSnapshot(): AuditSnapshot;
   /** Runs one immediate transaction. The synchronous callback returns the result or throws to roll back every write. */
   runInTransaction<T>(fn: () => T): T;
+}
+
+export interface AccountReadRepository extends Repository {
+  /** Lists all accounts in ascending account ID order. */
+  listAccounts(): AccountRecord[];
+  /** Lists committed deposits and transfers that involve the account, newest first, with descending row ID as a tie-breaker. */
+  listAccountTransactions(id: AccountId): TransferRecord[];
 }
 
 export declare function openDatabase(path: string): Database;
