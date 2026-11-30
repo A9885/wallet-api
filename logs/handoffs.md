@@ -710,3 +710,21 @@ Assumptions / not verified:
 QA gate: FAIL (scope check, environmental: untracked .claude/launch.json)
 Review:
 Approved by:
+
+ADDENDUM [2026-12-01] UI Builder – correction to "restyle to design mockup" (append-only)
+- Commit 35af4fc did NOT contain the CSS its message claimed (tokens, navy sidebar shell, top bar). A shell chain aborted on a failed `sed` before styles.css was written, and I did not notice. Later commits appended rules that used tokens defined nowhere, so the page was mis-styled. The original entry's "Claims" for the sidebar/top bar/tokens were therefore false until the fix.
+- Fix commit: 40aadd4 (web/src/styles.css only): full light/dark token set, 260px grid, navy gradient sidebar, transparent nav pills with active blue pill, account cards, top bar and avatar circle, fluid .main (max-width 1200px); old shell rules removed.
+- var() check (node script over styles.css and all web/src TS/TSX): "used 31 undefined: []".
+- `cd web && npx tsc --noEmit` clean; `npm run build` ✓ built in 266ms.
+```
+$ npm run verify -- --role ui_builder
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+PASS  scope (ui_builder)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+- Still NOT VERIFIED (no browser): visual fidelity, contrast, mobile layout, keyboard behaviour, runtime behaviour. The earlier "QA gate: FAIL" was due to untracked .claude/launch.json, now excluded locally by the coordinator.
+Review:
+Approved by:
