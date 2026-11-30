@@ -122,3 +122,8 @@ h3 { margin: 0 0 16px; font-size: 1.05rem; }
 .wallet-head h2 { margin: 0; font-size: 1.25rem; }
 .big { margin: 4px 0; font-size: 2.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .wallet-head p { margin-top: 0; margin-bottom: 0; }
+
+.skeleton { display: grid; gap: 12px; }
+.skeleton span { height: 44px; border-radius: 8px; background: var(--border); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .skeleton span { animation: none; } }
