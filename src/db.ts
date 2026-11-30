@@ -58,7 +58,9 @@ export function openDb(path = 'wallet.db'): Database.Database {
         EXISTS (SELECT 1 FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*') AS hasSchema
     `).get() as { version: number; hasSchema: 0 | 1 };
     if (version !== SCHEMA_VERSION && (version !== 0 || hasSchema === 1)) {
-      throw new Error('Unsupported wallet database schema; an approved migration is required');
+      throw new Error(
+        `${path} has an unsupported schema (probably from an older version). Move it or set WALLET_DB to a new path.`,
+      );
     }
 
     db.pragma('busy_timeout = 5000');
