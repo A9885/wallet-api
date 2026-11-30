@@ -1,0 +1,605 @@
+# Handoff log
+
+Append-only. Protocol: see "Handoff protocol" in AGENTS.md. Entries before the protocol are backfilled from git history and marked as such.
+`Review` and `Approved by` are blank or "not recorded" until the Reviewer and Anjan record them. Agents never write the approval line.
+
+## [2026-12-01 02:44] Builder (pre-team) – initial SQLite wallet API
+Branch / Commit: main / b903b5c, a83ae6a
+Claims:
+- b903b5c: Build SQLite-backed wallet API
+- a83ae6a: List wallet endpoints at the API root
+Files changed (git diff --stat main):
+```
+b903b5c Build SQLite-backed wallet API
+ .gitignore     |   6 +++
+ README.md      |  16 +++++++
+ test_wallet.py |  52 ++++++++++++++++++++
+ wallet.py      | 148 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 222 insertions(+)
+a83ae6a List wallet endpoints at the API root
+ README.md | 2 +-
+ wallet.py | 8 ++++++++
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → b903b5c: commit, in main; a83ae6a: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 03:56] Planner – plan, contracts, and agent definitions
+Branch / Commit: main (agent/planner branch name not recorded) / 7e394cd, f7e7dba, 1361981, 53fdee6, be695cc
+Claims:
+- 7e394cd: Plan and contracts
+- f7e7dba: Approve wallet replay statuses and deposit hook
+- 1361981: Align wallet plan with approved review fixes
+- 53fdee6: Track TypeScript wallet agent instructions
+- be695cc: Define agent team: planner, builders A/B/C, tester, auditor, reviewer, docs
+Files changed (git diff --stat main):
+```
+7e394cd Plan and contracts
+ .codex/agents/auditor.toml    |   8 ++
+ .codex/agents/builder.toml    |   7 ++
+ .codex/agents/planner.toml    |   7 ++
+ .codex/agents/reviewer.toml   |   6 ++
+ .codex/agents/tester.toml     |   7 ++
+ .codex/agents/ui-builder.toml |   8 ++
+ README.md                     |  21 +++++
+ package.json                  |   8 ++
+ plan.md                       | 121 ++++++++++++++++++++++++++++
+ src/contracts.ts              | 181 ++++++++++++++++++++++++++++++++++++++++++
+ src/db.js                     |  35 ++++++++
+ 11 files changed, 409 insertions(+)
+f7e7dba Approve wallet replay statuses and deposit hook
+ plan.md          | 10 +++++-----
+ src/contracts.ts |  9 +++++----
+ 2 files changed, 10 insertions(+), 9 deletions(-)
+1361981 Align wallet plan with approved review fixes
+ plan.md | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+53fdee6 Track TypeScript wallet agent instructions
+ AGENTS.md | 47 +++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 47 insertions(+)
+be695cc Define agent team: planner, builders A/B/C, tester, auditor, reviewer, docs
+ .codex/agents/auditor.toml    | 11 ++++++-----
+ .codex/agents/builder.toml    |  7 -------
+ .codex/agents/builder_a.toml  |  9 +++++++++
+ .codex/agents/builder_b.toml  |  9 +++++++++
+ .codex/agents/builder_c.toml  |  9 +++++++++
+ .codex/agents/docs.toml       |  8 ++++++++
+ .codex/agents/planner.toml    |  8 ++++----
+ .codex/agents/reviewer.toml   |  8 +++++---
+ .codex/agents/tester.toml     | 10 ++++++----
+ .codex/agents/ui-builder.toml |  8 --------
+ 10 files changed, 56 insertions(+), 31 deletions(-)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → 7e394cd: commit, in main; f7e7dba: commit, in main; 1361981: commit, in main; 53fdee6: commit, in main; be695cc: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- Branch name for each commit: not verified.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 03:51] Builder A – database schema and repository
+Branch / Commit: agent/data (merged by f276317, a3c0dcf) / 322f5bf, 77e7fb6
+Claims:
+- 322f5bf: Initialize wallet database schema
+- 77e7fb6: Implement wallet data repository
+Files changed (git diff --stat main):
+```
+322f5bf Initialize wallet database schema
+ src/db.ts | 83 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 83 insertions(+)
+77e7fb6 Implement wallet data repository
+ src/repository/__tests__/repository.test.ts | 163 ++++++++++++++++++++++++++++
+ src/repository/index.ts                     | 139 ++++++++++++++++++++++++
+ 2 files changed, 302 insertions(+)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → 322f5bf: commit, in main; 77e7fb6: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- That 322f5bf was authored in the agent/data worktree: not verified.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 03:52] Builder B – request validation and HTTP error mapping
+Branch / Commit: agent/validation (merged by 520d649) / 7d8a76c
+Claims:
+- 7d8a76c: Validate wallet requests and map HTTP errors
+Files changed (git diff --stat main):
+```
+7d8a76c Validate wallet requests and map HTTP errors
+ src/errors.ts                               |  85 +++++++++++++++++++++++
+ src/validation/__tests__/errors.test.ts     |  85 +++++++++++++++++++++++
+ src/validation/__tests__/validation.test.ts |  87 +++++++++++++++++++++++
+ src/validation/index.ts                     | 104 ++++++++++++++++++++++++++++
+ 4 files changed, 361 insertions(+)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → 7d8a76c: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 03:59] Builder C – atomic wallet mutations (services)
+Branch / Commit: agent/api / 30c036a
+Claims:
+- 30c036a: Implement atomic wallet mutations
+Files changed (git diff --stat main):
+```
+30c036a Implement atomic wallet mutations
+ src/services/wallet.ts | 131 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 131 insertions(+)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → 30c036a: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- Merge into main of agent/api: not verified.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:09] Builder C – routes
+Branch / Commit: agent/api / de7631d
+Claims:
+- de7631d: Expose wallet account, transfer, and audit routes
+Files changed (git diff --stat main):
+```
+de7631d Expose wallet account, transfer, and audit routes
+ src/routes/index.ts | 103 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 103 insertions(+)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → de7631d: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- A pasted Builder C report for this commit claimed `npm run typecheck` → 0 errors and `npm test` → 75 passed. `npm run typecheck` did not exist then, so that claim is unsupported. 75 passed was not re-verified.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:10] Builder C – Express app and local server wiring
+Branch / Commit: agent/api / 77acc18
+Claims:
+- 77acc18: Wire Express wallet app and local server
+Files changed (git diff --stat main):
+```
+77acc18 Wire Express wallet app and local server
+ src/app.ts    | 15 +++++++++++++++
+ src/server.ts | 26 ++++++++++++++++++++++++++
+ 2 files changed, 41 insertions(+)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → 77acc18: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- agent/api tip 293f46a ("Read the wallet database path from WALLET_DB") is not an ancestor of main. `git diff main agent/api -- src/server.ts` is empty and main reads process.env.WALLET_DB, so main has the same behavior. Why the commit was not merged: not verified.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:28] Tester – integration tests
+Branch / Commit: agent/tests (merged by a60ea14, d793b77) / 60c7b97, e124ade, 694e2d0
+Claims:
+- 60c7b97: Add wallet API integration tests
+- e124ade: Exercise concurrent transfers across independent WAL writers
+- 694e2d0: Mark subprocess crash tests as deferred
+Files changed (git diff --stat main):
+```
+60c7b97 Add wallet API integration tests
+ tests/concurrency.integration.test.ts | 104 ++++++++++++++++
+ tests/crash.integration.test.ts       |  94 +++++++++++++++
+ tests/support.ts                      | 119 ++++++++++++++++++
+ tests/wallet.integration.test.ts      | 219 ++++++++++++++++++++++++++++++++++
+ 4 files changed, 536 insertions(+)
+e124ade Exercise concurrent transfers across independent WAL writers
+ tests/fixtures/wal-writer.ts              |  46 +++++++++
+ tests/wal-concurrency.integration.test.ts | 163 ++++++++++++++++++++++++++++++
+ 2 files changed, 209 insertions(+)
+694e2d0 Mark subprocess crash tests as deferred
+ plan.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → 60c7b97: commit, in main; e124ade: commit, in main; 694e2d0: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- Whether the deferred crash tests (694e2d0) were approved: not verified.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [date unknown] Auditor – GET /audit verification
+Branch / Commit: none recorded / none
+Claims:
+- none recorded
+Files changed (git diff --stat main):
+```
+(no commits)
+```
+Commands run and real output:
+- none
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- No auditor commit exists in git history. Whether an audit was run, and its result: not verified.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:12] Reviewer / fixes – review fixes (schema, audit attribution, recovery docs, limitations)
+Branch / Commit: agent/data, main / c9cd52c, 0461855, 11bdd63, 87984e9, 38b128e
+Claims:
+- c9cd52c: Verify wallet schema and audit deposit attribution
+- 0461855: Explain how to recover from a legacy wallet schema
+- 11bdd63: Guide recovery from unsupported wallet databases
+- 87984e9: Document deferred wallet review limitations
+- 38b128e: Ignore old local database files
+Files changed (git diff --stat main):
+```
+c9cd52c Verify wallet schema and audit deposit attribution
+ src/db.ts                              |  62 ++++++++++++++++----
+ src/repository/__tests__/audit.test.ts |  39 +++++++++++++
+ src/repository/__tests__/db.test.ts    | 104 ++++++++++++++++++++++++++++++++-
+ src/repository/index.ts                |  10 ++--
+ 4 files changed, 197 insertions(+), 18 deletions(-)
+0461855 Explain how to recover from a legacy wallet schema
+ src/db.ts                           |  4 +++-
+ src/repository/__tests__/db.test.ts | 31 +++++++++++++++++++++++++++++++
+ 2 files changed, 34 insertions(+), 1 deletion(-)
+11bdd63 Guide recovery from unsupported wallet databases
+ src/db.ts                           |  4 +++-
+ src/repository/__tests__/db.test.ts | 31 +++++++++++++++++++++++++++++++
+ src/server.ts                       |  2 +-
+ 3 files changed, 35 insertions(+), 2 deletions(-)
+87984e9 Document deferred wallet review limitations
+ README.md | 5 +++++
+ 1 file changed, 5 insertions(+)
+38b128e Ignore old local database files
+ .gitignore | 1 +
+ 1 file changed, 1 insertion(+)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → c9cd52c: commit, in main; 0461855: commit, in main; 11bdd63: commit, in main; 87984e9: commit, in main; 38b128e: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- No reviewer report exists in the repo. What the review found and which findings these commits resolve: not verified.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:18] Docs – README setup, examples, safety decisions
+Branch / Commit: agent/data (merged by f276317) / 437bbbe
+Claims:
+- 437bbbe: Document wallet setup, examples, and safety decisions
+Files changed (git diff --stat main):
+```
+437bbbe Document wallet setup, examples, and safety decisions
+ README.md | 77 ++++++++++++++++++++++++++++++++++++++++++---------------------
+ 1 file changed, 52 insertions(+), 25 deletions(-)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → 437bbbe: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- README examples were not re-run.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:39] UI Builder – React + Vite wallet UI in web/
+Branch / Commit: feature/ui (merged by 0f3fb4b) / 47d1927, 9ec027c, 5c4e80f, 28dcb1c, b101af8, 69c165e, a1121f1, dc7787a, dbb7c29
+Claims:
+- 47d1927: Add UI builder agent definition
+- 9ec027c: web: scaffold Vite React app with header and audit badge
+- 5c4e80f: web: accounts list and create-account form
+- 28dcb1c: web: deposit form with idempotent retry
+- b101af8: web: transfer form (deposit retry reports original amount)
+- 69c165e: web: per-account history with copyable references
+- a1121f1: web: find a transfer by reference
+- dc7787a: README: add Running the UI section
+- dbb7c29: web: clear stale server error when the form is edited
+Files changed (git diff --stat main):
+```
+47d1927 Add UI builder agent definition
+ .codex/agents/ui_builder.toml | 5 +++++
+ 1 file changed, 5 insertions(+)
+9ec027c web: scaffold Vite React app with header and audit badge
+ web/.gitignore        |    3 +
+ web/index.html        |   13 +
+ web/package-lock.json | 1838 +++++++++++++++++++++++++++++++++++++++++++++++++
+ web/package.json      |   21 +
+ web/src/App.tsx       |   38 +
+ web/src/Header.tsx    |   14 +
+ web/src/api.ts        |   34 +
+ web/src/main.tsx      |   10 +
+ web/src/money.ts      |   15 +
+ web/src/styles.css    |   84 +++
+ web/src/types.ts      |   42 ++
+ web/tsconfig.json     |   15 +
+ web/vite.config.ts    |   12 +
+ 13 files changed, 2139 insertions(+)
+5c4e80f web: accounts list and create-account form
+ web/src/Accounts.tsx | 88 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ web/src/App.tsx      | 33 +++++++++++++++-----
+ 2 files changed, 114 insertions(+), 7 deletions(-)
+28dcb1c web: deposit form with idempotent retry
+ web/src/App.tsx        | 11 ++++++++-
+ web/src/Deposit.tsx    | 66 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ web/src/useMutation.ts | 59 ++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 135 insertions(+), 1 deletion(-)
+b101af8 web: transfer form (deposit retry reports original amount)
+ web/src/App.tsx      | 12 ++++---
+ web/src/Deposit.tsx  |  7 ++--
+ web/src/Transfer.tsx | 96 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 108 insertions(+), 7 deletions(-)
+69c165e web: per-account history with copyable references
+ web/src/App.tsx     |  4 +++
+ web/src/History.tsx | 74 +++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 78 insertions(+)
+a1121f1 web: find a transfer by reference
+ web/src/App.tsx  |  2 ++
+ web/src/Find.tsx | 62 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 64 insertions(+)
+dc7787a README: add Running the UI section
+ README.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+dbb7c29 web: clear stale server error when the form is edited
+ web/src/Deposit.tsx    | 2 +-
+ web/src/Transfer.tsx   | 6 +++---
+ web/src/useMutation.ts | 1 +
+ 3 files changed, 5 insertions(+), 4 deletions(-)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → 47d1927: commit, in main; 9ec027c: commit, in main; 5c4e80f: commit, in main; 28dcb1c: commit, in main; b101af8: commit, in main; 69c165e: commit, in main; a1121f1: commit, in main; dc7787a: commit, in main; dbb7c29: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- Observed in this session: `tsc --noEmit` in web/ passed; a manual browser run of create, deposit, transfer, insufficient funds, amount validation, from==to, find/404, simulated network Retry (same Idempotency-Key and body, credited once) and audit badge all behaved as specified.
+- Not verified: mobile layout, WCAG contrast, keyboard and screen-reader use, dark mode appearance. The Retry path used a patched fetch, not a real network failure.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:36] Builder A – account list and history repository methods
+Branch / Commit: feature/ui (merged by 0f3fb4b) / c3f13d2
+Claims:
+- c3f13d2: repository: list accounts and per-account transaction history
+Files changed (git diff --stat main):
+```
+c3f13d2 repository: list accounts and per-account transaction history
+ src/repository/__tests__/repository.test.ts | 50 +++++++++++++++++++++++++++++
+ src/repository/index.ts                     | 17 +++++++++-
+ 2 files changed, 66 insertions(+), 1 deletion(-)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → c3f13d2: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- Observed in this session: the builder reported `npm test` 90/90.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:37] Builder C – GET /accounts and GET /accounts/:id/transfers routes
+Branch / Commit: feature/ui (merged by 0f3fb4b) / 29ae90c
+Claims:
+- 29ae90c: routes: GET /accounts and GET /accounts/:id/transfers
+Files changed (git diff --stat main):
+```
+29ae90c routes: GET /accounts and GET /accounts/:id/transfers
+ src/routes/index.ts | 21 +++++++++++++++++++--
+ 1 file changed, 19 insertions(+), 2 deletions(-)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → 29ae90c: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+- Observed in this session: the builder reported `npm test` 90/90 and curl checks; after the merge a fresh `npm test` on main showed "Tests 90 passed (90)".
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:41] Planner – document list and history endpoints
+Branch / Commit: feature/ui (merged by 0f3fb4b) / a2efd9e
+Claims:
+- a2efd9e: Document account list and history endpoints in plan and contract
+Files changed (git diff --stat main):
+```
+a2efd9e Document account list and history endpoints in plan and contract
+ plan.md          |  7 +++++++
+ src/contracts.ts | 19 +++++++++++++++++++
+ 2 files changed, 26 insertions(+)
+```
+Commands run and real output:
+- `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → a2efd9e: commit, in main
+Assumptions / not verified:
+- Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
+- Test totals at this commit: not verified (tests were not re-run at this commit).
+- `npm run verify` did not exist at this step; no QA gate output was recorded.
+- `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
+- Claims listed above are taken from commit subjects only and were not independently checked.
+QA gate: NOT RECORDED (pre-protocol)
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:43] Planner – handoff protocol section in AGENTS.md
+Branch / Commit: feature/handoff / b564424
+Claims:
+- b564424: Planner: add handoff protocol to AGENTS.md
+Files changed (git diff --stat main):
+```
+b564424 Planner: add handoff protocol to AGENTS.md
+ AGENTS.md | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+```
+Commands run and real output:
+- see the verify entry below
+Assumptions / not verified:
+QA gate: see verify entry below
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:43] Builder A (scope) – TransactionId typing fix in a repository test helper
+Branch / Commit: feature/handoff / 2f33180
+Claims:
+- 2f33180: Builder A scope: fix TransactionId typing in repository test helper
+Files changed (git diff --stat main):
+```
+2f33180 Builder A scope: fix TransactionId typing in repository test helper
+ src/repository/__tests__/repository.test.ts | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+```
+Commands run and real output:
+- see the verify entry below
+Assumptions / not verified:
+- Edit was made by the coordinator outside Builder A's session, only so `tsc --noEmit` passes.
+QA gate: see verify entry below
+Review: NOT REVIEWED
+Approved by:
+
+## [2026-12-01 04:43] Builder C – typecheck and verify scripts
+Branch / Commit: feature/handoff / 09c90cf
+Claims:
+- 09c90cf: Builder C: add typecheck and verify scripts with ownership map and tests
+Files changed (git diff --stat main):
+```
+09c90cf Builder C: add typecheck and verify scripts with ownership map and tests
+ logs/test-baseline.txt  |   1 +
+ package.json            |   4 +-
+ scripts/ownership.json  |  14 ++++++
+ scripts/verify.mjs      | 122 ++++++++++++++++++++++++++++++++++++++++++++++++
+ scripts/verify.test.mjs |  54 +++++++++++++++++++++
+ tsconfig.json           |  14 ++++++
+ 6 files changed, 208 insertions(+), 1 deletion(-)
+```
+Commands run and real output:
+- see the verify entry below
+Assumptions / not verified:
+QA gate: see verify entry below
+Review: NOT REVIEWED
+Approved by:
+
+
+## [2026-12-01 04:44] Builder C – verify gate and handoff log (this step)
+Branch / Commit: feature/handoff / b564424, 2f33180, 09c90cf, bdd1d7c (log commit follows this entry)
+Claims:
+- AGENTS.md has a Handoff protocol section (b564424).
+- `npm run typecheck` and `npm run verify` exist; scripts/verify.mjs runs typecheck, tests with baseline, role scope, forbidden tracked files, and secret patterns (09c90cf).
+- Scope and baseline logic have unit tests in scripts/verify.test.mjs (8 tests).
+- logs/handoffs.md is backfilled from git history.
+Files changed (git diff --stat main):
+```
+ AGENTS.md                                   |  24 ++
+ logs/handoffs.md                            | 545 ++++++++++++++++++++++++++++
+ logs/test-baseline.txt                      |   1 +
+ package.json                                |   4 +-
+ scripts/ownership.json                      |  14 +
+ scripts/verify.mjs                          | 122 +++++++
+ scripts/verify.test.mjs                     |  54 +++
+ src/repository/__tests__/repository.test.ts |   6 +-
+ tsconfig.json                               |  14 +
+ 9 files changed, 780 insertions(+), 4 deletions(-)
+```
+Commands run and real output:
+```
+$ npm run verify
+
+> verify
+> node scripts/verify.mjs
+
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+SKIP  scope — no --role given
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+exit=0
+
+$ npm run verify -- --role builder_c
+
+> verify
+> node scripts/verify.mjs --role builder_c
+
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+FAIL  scope (builder_c) — AGENTS.md, src/repository/__tests__/repository.test.ts
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: scope (builder_c)
+exit=1
+```
+- The first `npm run verify` run FAILED on "no secret patterns": scripts/verify.test.mjs held literal fake secrets. Fixed in bdd1d7c (fixtures now built at runtime); the run above is after the fix.
+- The `--role builder_c` run FAILS by design here: this branch also carries the Planner edit (AGENTS.md) and a one-line Builder A-scope test fix, both outside builder_c ownership. Scope compares the whole branch against main, so it can only pass when run on a branch holding that role's changes alone.
+Assumptions / not verified:
+- The scope check passing for a clean single-role branch: not verified end to end (only the unit tests and the failing case above).
+- logs/test-baseline.txt was first set to 90 by hand, then raised to 98 by the verify script after the 8 new tests.
+- Whether scripts/ownership.json matches the table in AGENTS.md: compared by eye, no automated check.
+- tsconfig.json is new (typecheck needs it) and allows `.ts` import extensions to match the existing source. No dependency was added; typescript was already a devDependency.
+- Backfilled entries above: no test totals, auditor result, or reviewer findings could be verified (see each entry).
+QA gate: PASS (`npm run verify` without --role, output above); scope check for builder_c: FAIL for the reason given
+Review: NOT REVIEWED
+Approved by:
