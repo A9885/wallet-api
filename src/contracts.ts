@@ -117,17 +117,6 @@ export interface AccountRecord {
 
 export type TransferRecord = TransactionResponse & { id: number };
 
-export interface Movement {
-  transaction_id: TransactionId;
-  account_id: AccountId;
-  delta_paise: number;
-  created_at: UtcTimestamp;
-}
-
-export type MovementResult =
-  | { applied: true; balance_paise: number }
-  | { applied: false };
-
 export type IdempotencyEndpoint = `POST /accounts/${number}/deposit` | 'POST /transfers';
 
 export interface StoredMutationResponse {
@@ -146,13 +135,14 @@ export interface IdempotencyRecord {
 export interface Repository {
   createAccount(name: string | null, createdAt: UtcTimestamp): AccountRecord;
   getAccount(id: AccountId): AccountRecord | undefined;
-  applyMovement(movement: Movement): MovementResult;
+  /** After insertTransfer, returns false on a zero-row update or true after one ledger insert. Throws on ledger failure. */
+  applyMovement(accountId: AccountId, deltaPaise: number, transactionId: TransactionId): boolean;
   insertTransfer(transfer: TransactionResponse): void;
   getTransfer(transactionId: TransactionId): TransferRecord | undefined;
   findIdempotency(key: string, endpoint: IdempotencyEndpoint): IdempotencyRecord | undefined;
   saveIdempotency(record: IdempotencyRecord): void;
   auditSnapshot(): AuditSnapshot;
-  /** The callback must run to completion synchronously. */
+  /** Runs one immediate transaction. The synchronous callback returns the result or throws to roll back every write. */
   runInTransaction<T>(fn: () => T): T;
 }
 
@@ -171,7 +161,11 @@ export interface CrashSimulationEvent {
   transaction_id: TransactionId;
 }
 
-/** Synchronous and available only through test app construction. */
+/**
+ * Synchronous and available only through test app construction. The transfer's
+ * after-first-movement hook runs after the debit and before the credit. For
+ * deposits, the test hook before the credit follows insertTransfer.
+ */
 export type CrashSimulationHook = (event: Readonly<CrashSimulationEvent>) => undefined;
 
 export interface AppOptions {
