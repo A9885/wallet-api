@@ -1,8 +1,12 @@
 import { useRef, useState, type FormEvent } from 'react';
+import CardHead from './CardHead';
+import Icon from './Icon';
 import { accountName } from './api';
 import { formatRupees, parseRupees } from './money';
 import type { Account, DepositResponse } from './types';
 import { useMutation } from './useMutation';
+
+const QUICK = [100, 500, 1000];
 
 export default function Deposit({ account, onDone }: { account: Account; onDone: (msg: string) => void }) {
   const [text, setText] = useState('');
@@ -35,24 +39,41 @@ export default function Deposit({ account, onDone }: { account: Account; onDone:
 
   const err = fieldError || m.error;
   return (
-    <section className="card" aria-labelledby="deposit-h">
-      <h3 id="deposit-h">Deposit</h3>
+    <section id="deposit-card" className="card" aria-labelledby="deposit-h">
+      <CardHead icon="download" id="deposit-h" title="Deposit" subtitle="Add money to your wallet" />
       <form onSubmit={submit} noValidate>
         <div className="field">
           <label htmlFor="dep-amount">Amount (₹)</label>
-          <input
-            id="dep-amount"
-            inputMode="decimal"
-            value={text}
-            onChange={(e) => { setText(e.target.value); setFieldError(''); m.clear(); }}
-            placeholder="500.00"
-            aria-invalid={!!err}
-            aria-describedby={err ? 'dep-err' : undefined}
-          />
+          <div className="amount-wrap">
+            <span className="prefix" aria-hidden="true">₹</span>
+            <input
+              id="dep-amount"
+              inputMode="decimal"
+              value={text}
+              onChange={(e) => { setText(e.target.value); setFieldError(''); m.clear(); }}
+              placeholder="500.00"
+              aria-invalid={!!err}
+              aria-describedby={err ? 'dep-err' : undefined}
+            />
+          </div>
+          <div className="chips" role="group" aria-label="Quick amounts">
+            {QUICK.map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={`chip${text === String(v) ? ' on' : ''}`}
+                aria-label={`Set amount to ${formatRupees(v * 100)}`}
+                aria-pressed={text === String(v)}
+                onClick={() => { setText(String(v)); setFieldError(''); m.clear(); }}
+              >
+                {formatRupees(v * 100).replace('.00', '')}
+              </button>
+            ))}
+          </div>
           {err && <p className="error" id="dep-err">{err}</p>}
         </div>
         <div className="row">
-          <button type="submit" disabled={m.pending}>{m.pending ? 'Depositing…' : 'Deposit'}</button>
+          <button type="submit" className="cta" disabled={m.pending}>{m.pending ? 'Depositing…' : <>Deposit Money <Icon name="arrow-right" /></>}</button>
           {m.canRetry && <button type="button" className="secondary" disabled={m.pending} onClick={retry}>Retry</button>}
         </div>
       </form>

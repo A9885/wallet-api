@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from './api';
+import { accountName, api, initials } from './api';
 import Panel from './Panel';
 import Sidebar from './Sidebar';
 import type { Account, Audit } from './types';
@@ -89,6 +89,13 @@ export default function App() {
         }}
       />
       <main className="main">
+        <header className="topbar">
+          <div>
+            <h1>Hello, {account ? accountName(account) : 'there'} <span aria-hidden="true">👋</span></h1>
+            <p className="muted">Manage your money, deposit, transfer, and track your transactions.</p>
+          </div>
+          {account && <span className="top-avatar" aria-hidden="true">{initials(account)}</span>}
+        </header>
         {accounts?.length === 0 && <p className="muted">Create your first account</p>}
         {account && (
           <Panel key={account.id} account={account} accounts={accounts ?? []} version={version} onDone={done} />

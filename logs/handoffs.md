@@ -661,3 +661,88 @@ Assumptions / not verified:
 QA gate: PASS
 Review:
 Approved by: Anjan
+
+## [2026-12-01 05:10] UI Builder – restyle to design mockup
+Branch / Commit: feature/ui-redesign — 35af4fc, 1f07d90, 200b8f8, 5f8bc64, e42fefa, eb6fc07 (this log entry committed separately after)
+Claims:
+- Restyled and re-laid out web/ to the mockup: navy sidebar (brand, Dashboard/Accounts/Transactions nav, "My Accounts" + "+" create form, listbox, audit badge), top bar ("Hello, <name>" + decorative avatar), hero wallet card with Deposit/Transfer/Find Transfer tiles, side-by-side Deposit and Transfer cards, Transaction History table with reference search and type filter, Find card.
+- Added presentational features only: quick-amount chips (fill the input, never submit), client-side history search/filter, "#" row number, copy-icon button, Received/Deposit/Transfer pills with counterparty text, inline SVG icons (Icon.tsx), scroll/focus helper (nav.ts, honours prefers-reduced-motion).
+- No logic, API call, money rule, URL sync, Retry/Idempotency-Key, stale-response or form-reset code was changed. Analytics, Settings, bell and avatar menu were deliberately not built (nothing behind them).
+- No new dependencies; only web/ and this log touched.
+Files changed (git diff --stat main):
+ web/src/App.tsx      |   9 ++++-
+ web/src/CardHead.tsx |  17 +++++++++
+ web/src/Deposit.tsx  |  45 ++++++++++++++++------
+ web/src/Find.tsx     |  10 +++--
+ web/src/History.tsx  | 104 +++++++++++++++++++++++++++++++++++++--------------
+ web/src/Icon.tsx     |  30 +++++++++++++++
+ web/src/Panel.tsx    |  32 ++++++++++++----
+ web/src/Sidebar.tsx  |  32 ++++++++++++----
+ web/src/Transfer.tsx |  60 ++++++++++++++++-------------
+ web/src/api.ts       |   3 ++
+ web/src/nav.ts       |   8 ++++
+ web/src/styles.css   |  92 +++++++++++++++++++++++++++++++++++++++++++++
+ 12 files changed, 359 insertions(+), 83 deletions(-)
+Commands run and real output:
+```
+$ cd web && npx tsc --noEmit   (after each of the 6 commits)
+(no output, exit 0)
+
+$ cd web && npm run build
+✓ 41 modules transformed.
+dist/assets/index-Dsy_6I4H.css   10.05 kB │ gzip:  2.87 kB
+dist/assets/index-B3FSvoqz.js   243.38 kB │ gzip: 75.99 kB
+✓ built in 261ms
+
+$ npm run verify -- --role ui_builder
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+FAIL  scope (ui_builder) — .claude/launch.json
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: scope (ui_builder)
+```
+Assumptions / not verified:
+- The scope FAIL is caused by the untracked .claude/launch.json (a preview-server config I did not create; .claude/ must stay uncommitted per instructions). I did not delete or commit it. Every file I changed is under web/ or logs/. Verify must be re-run once that file is ignored, moved or committed by its owner.
+- No browser was available: visual fidelity vs the mockup, colour contrast (AA), dark mode, mobile layout at 375px (no page-level horizontal scroll; table scrolls inside its card), keyboard navigation (listbox arrows/Home/End/Enter), focus rings, scroll/focus of nav items and quick tiles, copy button, search/filter, and runtime behaviour of Retry/toasts are NOT VERIFIED. Contrast was chosen from token values, not measured.
+- Transfer "From" is a readOnly input (focusable) with an avatar; not a disabled input.
+- History "Type" cell shows counterparty as "to X"/"from X" secondary text.
+QA gate: FAIL (scope check, environmental: untracked .claude/launch.json)
+Review:
+Approved by:
+
+ADDENDUM [2026-12-01] UI Builder – correction to "restyle to design mockup" (append-only)
+- Commit 35af4fc did NOT contain the CSS its message claimed (tokens, navy sidebar shell, top bar). A shell chain aborted on a failed `sed` before styles.css was written, and I did not notice. Later commits appended rules that used tokens defined nowhere, so the page was mis-styled. The original entry's "Claims" for the sidebar/top bar/tokens were therefore false until the fix.
+- Fix commit: 40aadd4 (web/src/styles.css only): full light/dark token set, 260px grid, navy gradient sidebar, transparent nav pills with active blue pill, account cards, top bar and avatar circle, fluid .main (max-width 1200px); old shell rules removed.
+- var() check (node script over styles.css and all web/src TS/TSX): "used 31 undefined: []".
+- `cd web && npx tsc --noEmit` clean; `npm run build` ✓ built in 266ms.
+```
+$ npm run verify -- --role ui_builder
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+PASS  scope (ui_builder)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+- Still NOT VERIFIED (no browser): visual fidelity, contrast, mobile layout, keyboard behaviour, runtime behaviour. The earlier "QA gate: FAIL" was due to untracked .claude/launch.json, now excluded locally by the coordinator.
+Review:
+Approved by:
+
+ADDENDUM 2 [2026-12-01] UI Builder – 375px horizontal scroll fix (append-only)
+- Defect (found by the coordinator in the browser): at 375px the page scrolled sideways (scrollWidth 690 vs clientWidth 375). Cause: `.stack` and `.pair` grid tracks were auto/1fr, so the history table's `min-width: 640px` inflated the track's min-content size and the cards overflowed `.main`.
+- Fix commit: 93847a1 (web/src/styles.css only): `.stack` and `.pair` use `minmax(0, 1fr)` tracks (desktop pair is `repeat(2, minmax(0, 1fr))`), and `.card { min-width: 0 }`.
+- `cd web && npx tsc --noEmit` clean; `npm run build` ✓ built in 270ms.
+```
+$ npm run verify -- --role ui_builder
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+PASS  scope (ui_builder)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+- I did not re-measure at 375px myself (no browser); the coordinator tested the same CSS by injection (page width 375, table scrolls inside its card) and re-measures after this commit.
+- Coordinator's browser checks (reported to me, not done by me): layout close to mockup in light and dark at 1280px; chips fill without POST; history search and type filter work and reset on account switch; hero tiles scroll and focus; sidebar nav works; listbox arrows/Enter work; copy buttons labelled; contrast lowest 5.56:1 light, 5.17:1 dark. Not checked: Retry after network error, Find receipt/404 after restyle, screen readers.
+Review:
+Approved by:

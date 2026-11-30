@@ -1,5 +1,7 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ApiError, accountName, api } from './api';
+import { ApiError, accountName, api, initials } from './api';
+import Icon from './Icon';
+import { goTo } from './nav';
 import { formatRupees } from './money';
 import type { Account, Audit } from './types';
 
@@ -14,8 +16,7 @@ interface Props {
   onCreated: (account: Account) => void;
 }
 
-const initials = (a: Account) =>
-  a.name ? a.name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() : `#${a.id}`;
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function Sidebar({ accounts, loadError, selectedId, audit, auditFailed, onSelect, onReload, onCreated }: Props) {
   const [open, setOpen] = useState(false);
@@ -57,9 +58,26 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
 
   const ok = audit?.ok === true;
   return (
-    <aside className="sidebar" aria-label="Accounts">
+    <aside className="sidebar" aria-label="Sidebar">
+      <div className="brand">
+        <span className="brand-icon"><Icon name="wallet" size={26} /></span>
+        <span className="brand-name">My Wallet</span>
+      </div>
+
+      <nav className="side-nav" aria-label="Main">
+        <button type="button" className="nav-item active" aria-current="page" onClick={() => scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' })}>
+          <Icon name="home" /> Dashboard
+        </button>
+        <button type="button" className="nav-item" onClick={() => goTo('#acct-list', '#acct-list [tabindex="0"]')}>
+          <Icon name="wallet" /> Accounts
+        </button>
+        <button type="button" className="nav-item" onClick={() => goTo('#history', '#history')}>
+          <Icon name="swap" /> Transactions
+        </button>
+      </nav>
+
       <div className="side-head">
-        <h1 id="accounts-h">Accounts</h1>
+        <h2 id="accounts-h">My Accounts</h2>
         <button
           type="button"
           className="icon-btn"
@@ -68,7 +86,7 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
           aria-controls="create-form"
           onClick={() => setOpen((o) => !o)}
         >
-          +
+          <Icon name="plus" size={18} />
         </button>
       </div>
 
@@ -101,7 +119,7 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
       {accounts?.length === 0 && <p className="muted">No accounts yet</p>}
       {accounts && accounts.length > 0 && (
         <>
-          <ul className="acct-list" role="listbox" aria-labelledby="accounts-h">
+          <ul id="acct-list" className="acct-list" role="listbox" aria-labelledby="accounts-h">
             {accounts.map((a, i) => (
               <li
                 key={a.id}
