@@ -7,7 +7,7 @@ if (!/^[0-9]+$/.test(portInput) || !Number.isInteger(port) || port > 65535) {
   throw new Error('PORT must be an integer between 0 and 65535');
 }
 
-const db = openDb();
+const db = openDb(process.env.WALLET_DB);
 const server = createApp(db).listen(port, '127.0.0.1', error => {
   if (error) {
     db.close();

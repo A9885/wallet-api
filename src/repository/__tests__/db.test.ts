@@ -21,9 +21,9 @@ it('names the unsupported database and leaves its data intact', () => {
     }
     const before = readFileSync(path);
 
-    expect(() => openDb(path)).toThrow(
-      `${path} has an unsupported schema (probably from an older version). Move it or set WALLET_DB to a new path.`,
-    );
+    expect(() => openDb(path)).toThrow(new Error(
+      `${path} has an unsupported schema (probably from an older version). Move or delete it, or set WALLET_DB to a new path.`,
+    ));
     expect(readFileSync(path)).toEqual(before);
   } finally {
     rmSync(directory, { recursive: true, force: true });

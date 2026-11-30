@@ -1,37 +1,64 @@
 # Wallet API
 
-Run `python3 wallet.py` with Python 3.11 or later. Open `http://127.0.0.1:8000/` for the endpoint list. Balances are saved in `wallet.db`. Run tests with `python3 -m unittest`.
+A local TypeScript and SQLite API for depositing and transferring money in integer paise.
 
-| Request | JSON body | Success |
-| --- | --- | --- |
-| `POST /accounts` | | `201` with `id` and `balance` |
-| `POST /accounts/{id}/deposit` | `{"amount": 100}` | `200` with `id` and `balance` |
-| `POST /transfers` | `{"from": 1, "to": 2, "amount": 35}` | `200` with `from_balance` and `to_balance` |
-| `GET /accounts/{id}` | | `200` with `id` and `balance` |
+## Run and test
 
-Amounts are positive integers in paise. New accounts start at zero. Errors return a JSON `error` message. Invalid input returns `400`, missing accounts return `404`, and insufficient funds or a balance above the signed 64-bit limit returns `409`.
+Use Node.js 24 and run `npm install && npm start`. The API listens on `127.0.0.1:3000` by default. Set `PORT` to use another port and `WALLET_DB` to select another database file, for example `WALLET_DB=/tmp/demo-wallet.db npm start`. The default path is `wallet.db` in the working directory. SQLite creates a new database if the file is absent.
 
-Transfers acquire SQLite's write lock before reading balances and commit both updates together. The database also checks that balances are non-negative integers.
+Run `npm test` for the Vitest suite. Tests use in-memory databases or temporary files and cover validation, idempotent retries, concurrent transfers, rollback after an injected failure, and restart persistence.
 
-Implemented the four endpoints, two HTTP tests, and restart persistence. With more time, I’d add idempotency keys tied to the request body so clients can safely retry after a timeout.
+## Try the API
 
-## Codex roles
+Run this sequence in a second terminal. It creates two accounts, deposits 50,000 paise, transfers 20,000 paise, and retries that transfer with the same key. The example uses Node.js to extract fields from JSON and generate unique keys.
 
-In a Codex chat opened in this repository, use `Act as the <role> role` to select a role.
+```sh
+API_URL="${API_URL:-http://127.0.0.1:3000}"
+json_field() {
+  node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))[process.argv[1]]' "$1"
+}
 
-| Role | Rules |
-| --- | --- |
-| `planner` | Writes only `plan.md`. Never writes code. |
-| `builder` | Writes only `src/` and `package.json`. Follows `plan.md` exactly, one layer at a time. |
-| `tester` | Writes only `tests/`. Never edits `src/` or weakens, skips, or deletes a test. |
-| `auditor` | Read-only on code. Runs tests and calls `GET /audit`, then reports PASS or FAIL with evidence for each invariant below. |
-| `reviewer` | Read-only. Lists issues by severity against these rules and changes nothing. |
-| `ui-builder` | Runs only on `feature/ui`. Writes only `web/` and never edits `src/` or `tests/`. |
+ALICE=$(curl -fsS "$API_URL/accounts" -H 'Content-Type: application/json' \
+  -d '{"name":"Alice"}' | json_field id)
+BOB=$(curl -fsS "$API_URL/accounts" -H 'Content-Type: application/json' \
+  -d '{"name":"Bob"}' | json_field id)
 
-The auditor verifies that total money equals total deposited, ledger entries sum to zero, no balances are negative, and each idempotency key produced at most one transfer.
+DEPOSIT_KEY=$(node -p 'crypto.randomUUID()')
+curl -fsS "$API_URL/accounts/$ALICE/deposit" -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $DEPOSIT_KEY" -d '{"amount":50000}'
 
-### Full-stack scope on `feature/ui`
+TRANSFER_KEY=$(node -p 'crypto.randomUUID()')
+BODY=$(printf '{"from":%s,"to":%s,"amount":20000}' "$ALICE" "$BOB")
+TRANSFER=$(curl -fsS "$API_URL/transfers" -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $TRANSFER_KEY" -d "$BODY")
+printf '%s\n' "$TRANSFER"
+curl -fsS "$API_URL/transfers" -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $TRANSFER_KEY" -d "$BODY"
 
-- Build the frontend in `web/` with React, Vite, and TypeScript. The frontend accesses the wallet through the API only.
-- Convert rupees to integer paise before sending amounts to the API. For each UI transfer, send a fresh `Idempotency-Key` from `crypto.randomUUID()`.
-- `GET /audit` returns totals, the ledger sum, the negative balance count, and a boolean `ok`.
+REFERENCE=$(printf '%s' "$TRANSFER" | json_field transaction_id)
+curl -fsS "$API_URL/accounts/$ALICE"
+curl -fsS "$API_URL/transfers/$REFERENCE"
+curl -fsS "$API_URL/audit"
+```
+
+Account creation returns `201` and a zero balance. Deposits return `200`, and transfers return `201`. Both money-moving endpoints require an `Idempotency-Key` of 8–64 letters, digits, underscores, or hyphens. While a key is retained, an identical replay returns the original status, balances, and transaction reference. Reusing the same key for a different payload on the same endpoint returns `409`. An insufficient balance or an exceeded balance limit returns `422`. Errors have `error` and `message` fields.
+
+The transfer leaves Alice with 30,000 paise and Bob with 20,000. On a fresh database, the audit reports total deposits and balances of `"50000"`, a transfer ledger sum of `"0"`, zero mismatches, and `ok: true`. Audit totals are decimal strings to preserve exact values in JSON.
+
+## Design decisions
+
+- Amounts are positive integers in paise, capped at 100,000,000 per deposit or transfer. A balance is capped at 1,000,000,000 paise. Conditional updates enforce both the debit floor and the credit cap, with SQLite constraints as a backstop.
+- `BEGIN IMMEDIATE` serializes writes. Balance changes, the transaction reference, ledger entries, and the idempotency response commit together. Competing transfers cannot spend the same funds twice. An error before commit rolls back the entire change.
+- SQLite uses write-ahead logging and full synchronization. The server refuses to open a database with an unexpected schema rather than risk corrupting balances.
+
+## Managing risk
+
+The service has no authentication or authorization. It trusts callers to submit deposits that reflect real funds and stores balances in a single local SQLite database file. This setup is unsafe for autonomous agents as-is.
+
+> Every safety rule is enforced by the API and database, so a buggy or manipulated caller – human or AI agent – cannot bypass it.
+
+The server binds to loopback. Idempotency keys older than 24 hours are deleted at startup, after which they can be used again. Before production use, add authentication, enforce access to individual accounts, and verify deposits through a trusted payment source. The next change would be a backup and restore procedure with a tested recovery drill.
+
+## How I built it
+
+I used a contract-first workflow in Codex. The planner wrote the plan and TypeScript contracts. After approval, Builder A owned the database and repository, and Builder B owned validation and errors. They worked in parallel in separate Git worktrees while the tester wrote integration tests from the contract. Builder C added the services, routes, and server after the A and B merges. The auditor checked the running API and its money invariants, and the reviewer inspected the code. Each role had a defined file scope, with approval before contract changes and manual gates before merges.

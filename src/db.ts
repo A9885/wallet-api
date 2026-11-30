@@ -59,7 +59,7 @@ export function openDb(path = 'wallet.db'): Database.Database {
     `).get() as { version: number; hasSchema: 0 | 1 };
     if (version !== SCHEMA_VERSION && (version !== 0 || hasSchema === 1)) {
       throw new Error(
-        `${path} has an unsupported schema (probably from an older version). Move it or set WALLET_DB to a new path.`,
+        `${path} has an unsupported schema (probably from an older version). Move or delete it, or set WALLET_DB to a new path.`,
       );
     }
 
