@@ -1,6 +1,6 @@
 # Wallet API plan
 
-Draft for approval with `src/contracts.ts`. Scope comes from the wallet take-home and the updated AGENTS.md rules supplied in chat. The core moves integer paise between wallets. This revision also plans mandatory idempotency, transaction references, audit, and the requested verification. Pause implementation until both drafts are approved.
+Scope comes from the wallet take-home and the updated AGENTS.md rules supplied in chat. The core moves integer paise between wallets. The plan includes mandatory idempotency, transaction references, audit, and the requested verification. The transaction order and `applyMovement()` signature below are approved.
 
 ## Structure and ownership
 
@@ -30,7 +30,7 @@ Use one local `wallet.db` file and one application process. Builder A enables fo
 | `ledger_entries` | Integer primary key `id`, `transaction_id` foreign key to the public reference in `transfers`, `account_id` foreign key to `accounts`, nonzero signed integer `delta_paise`, `created_at`. Enforce uniqueness of the transaction and account pair. |
 | `idempotency_keys` | Required `key`, `endpoint`, SHA-256 `fingerprint`, `response_json`, and `created_at`. Primary key is `(key, endpoint)`. Store the original HTTP status and response body in the JSON envelope. |
 
-Enforce integer storage for money. Once startup confirms the schema, prune keys strictly older than 24 hours. Pruning happens at startup only and leaves transactions and ledger entries intact. Replay protection applies while a key is retained. Accounts open at zero; all later changes go through `applyMovement()`, which conditionally updates one balance and writes its ledger entry within the caller's transaction.
+Enforce integer storage for money. Once startup confirms the schema, prune keys strictly older than 24 hours. Pruning happens at startup only and leaves transactions and ledger entries intact. Replay protection applies while a key is retained. Accounts open at zero. All later changes go through `applyMovement(accountId, deltaPaise, transactionId)` within the caller's immediate transaction. It returns `false` if the conditional update changes zero rows. After a successful update, it inserts one ledger entry using `created_at` from the existing transaction row. It returns `true` after that insert and throws if the insert fails or does not write exactly one row.
 
 ## HTTP contract
 
@@ -68,24 +68,26 @@ Account and transaction amounts are in paise. Aggregate audit sums are decimal s
 
 ## Deposit and transfer transactions
 
-The repository implements `runInTransaction(fn)` using better-sqlite3's immediate transaction wrapper. Keep all steps inside the callback synchronous, with no network calls or awaits. Propagate failures out of the callback so rollback covers all writes. Send success only after commit. [better-sqlite3 transaction API](https://github.com/WiseLibs/better-sqlite3/blob/master/docs/api.md#transactionfunction)
+Each write uses one synchronous `runInTransaction(fn)` call backed by better-sqlite3's immediate transaction wrapper. Keep network calls and awaits outside the callback. Propagate any error out of the callback to roll back all writes, including the transaction, ledger, balances, and idempotency record. Return the response snapshot from the callback and send it only after commit. [better-sqlite3 transaction API](https://github.com/WiseLibs/better-sqlite3/blob/master/docs/api.md#transactionfunction)
 
 ### Deposit
 
 1. Before the transaction, validate the ID, key, and body. Derive the scope and fingerprint.
 2. Begin the immediate transaction. Look up the key first. Return the stored status and body on a match, or raise `409` on a fingerprint conflict. Refusals do not reserve a key.
-3. Confirm the account exists or raise `404`. Generate a server-only reference using `TXN-` plus a ULID. Insert the `DEPOSIT` row with a null sender.
-4. Apply a positive movement to the account. Require the existing balance to be at most `MAX_BALANCE - amount` in the update predicate. A zero-row update raises `422`, rolling back the transfer record. A successful update writes one positive ledger entry under the same reference.
-5. Build the response, save the fingerprint and original response under the key, and commit.
+3. Confirm the account exists or raise `404`. Generate a server-only reference using `TXN-` plus a ULID. Call `insertTransfer()` for the `DEPOSIT` row with a null sender before any ledger write.
+4. Run the test hook, if supplied, before the credit.
+5. Apply a positive movement to the account. Require the existing balance to be at most `MAX_BALANCE - amount` in the update predicate. A zero-row update raises `422`, rolling back the transfer record. A successful update writes one positive ledger entry under the same reference.
+6. Read the updated balance with `getAccount()` inside the same immediate transaction. Build the response snapshot, save it with the fingerprint under the key, and return the snapshot from the callback for commit.
 
 ### Transfer
 
 1. Before the transaction, validate IDs, reject identical accounts, and validate key and body. Derive the scope and fingerprint.
 2. Begin the immediate transaction and handle key replay or conflict before checking mutable state.
-3. Confirm both accounts exist or raise `404`. Generate a server-only `TXN-` plus ULID reference and insert the `TRANSFER` row.
+3. Confirm both accounts exist or raise `404`. Generate a server-only `TXN-` plus ULID reference and call `insertTransfer()` for the `TRANSFER` row before any ledger write.
 4. Debit the sender through `applyMovement()` with a conditional update requiring `balance_paise >= amount`. A zero-row update raises `422`. The successful update adds a negative ledger entry.
-5. Credit the recipient through `applyMovement()` with the same cap predicate used for deposits. Add its positive ledger entry. A zero-row credit raises `422` and rolls back the debit, its entry, and the transfer row.
-6. Build the response from the two resulting balances, save the fingerprint and original response, and commit. Replay returns the original reference and balances even if subsequent operations changed the wallets.
+5. Run the test hook at `after-first-movement`, if supplied, after the debit and before the credit.
+6. Credit the recipient through `applyMovement()` with the same cap predicate used for deposits. Add its positive ledger entry. A zero-row credit raises `422` and rolls back the debit, its entry, and the transfer row.
+7. Read both updated balances with `getAccount()` inside the same immediate transaction. Build the response snapshot, save it with the fingerprint under the key, and return the snapshot from the callback for commit. Replay returns the original reference and balances even if subsequent operations changed the wallets.
 
 ## Audit
 
