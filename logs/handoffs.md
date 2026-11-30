@@ -31,7 +31,7 @@ Assumptions / not verified:
 - Claims listed above are taken from commit subjects only and were not independently checked.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Superseded – removed
 
 ## [2026-12-01 03:56] Planner – plan, contracts, and agent definitions
 Branch / Commit: main (agent/planner branch name not recorded) / 7e394cd, f7e7dba, 1361981, 53fdee6, be695cc
@@ -414,7 +414,7 @@ Assumptions / not verified:
 - Not verified: mobile layout, WCAG contrast, keyboard and screen-reader use, dark mode appearance. The Retry path used a patched fetch, not a real network failure.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:36] Builder A – account list and history repository methods
 Branch / Commit: feature/ui (merged by 0f3fb4b) / c3f13d2
@@ -438,7 +438,7 @@ Assumptions / not verified:
 - Observed in this session: the builder reported `npm test` 90/90.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:37] Builder C – GET /accounts and GET /accounts/:id/transfers routes
 Branch / Commit: feature/ui (merged by 0f3fb4b) / 29ae90c
@@ -461,7 +461,7 @@ Assumptions / not verified:
 - Observed in this session: the builder reported `npm test` 90/90 and curl checks; after the merge a fresh `npm test` on main showed "Tests 90 passed (90)".
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:41] Planner – document list and history endpoints
 Branch / Commit: feature/ui (merged by 0f3fb4b) / a2efd9e
@@ -484,7 +484,7 @@ Assumptions / not verified:
 - Claims listed above are taken from commit subjects only and were not independently checked.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (retrospective – approved in chat before the protocol existed)
 
 ## [2026-12-01 04:43] Planner – handoff protocol section in AGENTS.md
 Branch / Commit: feature/handoff / b564424
@@ -501,7 +501,7 @@ Commands run and real output:
 Assumptions / not verified:
 QA gate: see verify entry below
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan
 
 ## [2026-12-01 04:43] Builder A (scope) – TransactionId typing fix in a repository test helper
 Branch / Commit: feature/handoff / 2f33180
@@ -519,7 +519,7 @@ Assumptions / not verified:
 - Edit was made by the coordinator outside Builder A's session, only so `tsc --noEmit` passes.
 QA gate: see verify entry below
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan
 
 ## [2026-12-01 04:43] Builder C – typecheck and verify scripts
 Branch / Commit: feature/handoff / 09c90cf
@@ -541,7 +541,7 @@ Commands run and real output:
 Assumptions / not verified:
 QA gate: see verify entry below
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan
 
 
 ## [2026-12-01 04:44] Builder C – verify gate and handoff log (this step)
@@ -602,7 +602,7 @@ Assumptions / not verified:
 - Backfilled entries above: no test totals, auditor result, or reviewer findings could be verified (see each entry).
 QA gate: PASS (`npm run verify` without --role, output above); scope check for builder_c: FAIL for the reason given
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan
 
 ## [2026-12-01] UI Builder – sidebar account-switcher rework
 Branch / Commit: feature/ui, b9f3b8a, 198888d, 97f880d, 3e842b9, a2684e8, fe48bcb (this entry committed after)
