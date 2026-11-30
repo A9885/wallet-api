@@ -784,3 +784,50 @@ Assumptions / not verified:
 QA gate: PASS
 Review:
 Approved by:
+
+## [2026-12-01 05:20] Docs – final pass step 2 (README, ignore file)
+Branch / Commit: feature/final-pass / b7d4b6a (README), d582790 (.gitignore)
+Claims:
+- README "Running the UI" now says: "The UI is a local demo with no login; any account can be selected."
+- README states the suite size: 98 tests in 10 files (including 8 for `npm run verify`). Confirmed by a fresh `npm test`: "Test Files  10 passed (10)", "Tests  98 passed (98)".
+- The UI start steps in README match how the app runs: `npm install && npm start` for the API (127.0.0.1:3000), then `cd web && npm install && npm run dev` (Vite on 5173, `/api` proxied). The scripts exist in package.json and web/package.json; the dev server was started through the preview tool earlier in this session.
+- `.gitignore` now lists `node_modules/`, so `git status` is clean after `npm install`. This file is outside the Docs role; it was changed because the final-pass gate requires a clean `git status`.
+- Step 1 (UI builder, entry above) was checked by the coordinator in the browser against the running UI: account numbers shown in sidebar, From/To, history counterparty and wallet header; outgoing pill reads "Sent"; amount fields start empty with "500.00"/"200.00" placeholders; "Send Money" with no recipient shows "Choose who to send to" with no API call; invalid references make no API call and show "That doesn't look like a transaction reference (TXN-…)", a valid unknown one shows the 404 message; nav shows only Dashboard. A recording of `fetch` calls was used for the no-API-call checks. No money-moving request was made against the live API.
+Files changed (git diff --stat main):
+```
+ .gitignore           |  1 +
+ README.md            |  4 ++--
+ logs/handoffs.md     | 38 ++++++++++++++++++++++++++++++++++++++
+ web/src/Find.tsx     |  7 +++++--
+ web/src/History.tsx  |  6 +++---
+ web/src/Panel.tsx    |  5 ++---
+ web/src/Sidebar.tsx  | 13 +++----------
+ web/src/Transfer.tsx | 17 ++++++++++-------
+ web/src/api.ts       |  4 ++++
+ 9 files changed, 68 insertions(+), 27 deletions(-)
+```
+Commands run and real output:
+```
+$ git status --short
+(end)
+
+$ npm run verify
+
+> verify
+> node scripts/verify.mjs
+
+PASS  typecheck
+PASS  tests — 98 passed (baseline 98)
+SKIP  scope — no --role given
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+exit=0
+```
+Assumptions / not verified:
+- The README test count will go stale when tests are added; it is a snapshot (98 tests in 10 files).
+- The README start steps were not re-run from a fresh clone in this step; that is done in the final-pass step 4 entry.
+- Not verified in the browser: dark-mode appearance after the label changes, screen readers, and Retry after a real network failure.
+QA gate: PASS (`npm run verify`, output above; run without --role because this branch also holds the UI builder's web/ changes)
+Review: NOT REVIEWED
+Approved by:
