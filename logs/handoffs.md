@@ -260,13 +260,14 @@ Files changed (git diff --stat main):
 ```
 Commands run and real output:
 - none
+Report: [logs/audit-2026-12-01.md](audit-2026-12-01.md) (transcribed from the agent's chat report; not re-run)
 Assumptions / not verified:
 - Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
 - Test totals at this commit: not verified (tests were not re-run at this commit).
 - `npm run verify` did not exist at this step; no QA gate output was recorded.
 - `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
 - Claims listed above are taken from commit subjects only and were not independently checked.
-- No auditor commit exists in git history. Whether an audit was run, and its result: not verified.
+- No auditor commit exists in git history. The auditor's report is transcribed in [logs/audit-2026-12-01.md](audit-2026-12-01.md) from the agent's chat report; not re-run. Its figures (76 tests, 100 seeded requests, ok: true) are the agent's claims, not re-verified here.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
 Approved by:
@@ -305,13 +306,14 @@ c9cd52c Verify wallet schema and audit deposit attribution
 ```
 Commands run and real output:
 - `git show --stat` (output above); `git cat-file -t` and `git merge-base --is-ancestor <hash> main` per commit → c9cd52c: commit, in main; 0461855: commit, in main; 11bdd63: commit, in main; 87984e9: commit, in main; 38b128e: commit, in main
+Report: [logs/review-2026-12-01.md](review-2026-12-01.md) (transcribed from the agent's chat report; not re-run)
 Assumptions / not verified:
 - Backfilled entry. Written after the fact from git history; the protocol did not exist when this step ran.
 - Test totals at this commit: not verified (tests were not re-run at this commit).
 - `npm run verify` did not exist at this step; no QA gate output was recorded.
 - `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
 - Claims listed above are taken from commit subjects only and were not independently checked.
-- No reviewer report exists in the repo. What the review found and which findings these commits resolve: not verified.
+- The reviewer's report and Anjan's decisions are transcribed in [logs/review-2026-12-01.md](review-2026-12-01.md) from the agent's chat report; not re-run. Fixed findings 1, 2, 3, 6, 7 are mapped to commits there; 4 and 5 were deferred. Whether each fix fully resolves its finding is not verified.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
 Approved by: Anjan (retrospective – approved in chat before the protocol existed)
