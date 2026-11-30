@@ -119,8 +119,9 @@ export type TransferRecord = TransactionResponse & { id: number };
 
 export type IdempotencyEndpoint = `POST /accounts/${number}/deposit` | 'POST /transfers';
 
+/** Idempotent replays return the original status and body. */
 export interface StoredMutationResponse {
-  status: 200;
+  status: 200 | 201;
   body: DepositResponse | TransferResponse;
 }
 
@@ -156,15 +157,15 @@ export declare function validateDepositBody(body: unknown, rawBody: Uint8Array):
 export declare function validateTransferBody(body: unknown, rawBody: Uint8Array): TransferRequest;
 
 export interface CrashSimulationEvent {
-  phase: 'after-first-movement' | 'after-idempotency-save' | 'after-commit-before-response';
+  phase: 'before-deposit-credit' | 'after-first-movement' | 'after-idempotency-save' | 'after-commit-before-response';
   type: 'DEPOSIT' | 'TRANSFER';
   transaction_id: TransactionId;
 }
 
 /**
  * Synchronous and available only through test app construction. The transfer's
- * after-first-movement hook runs after the debit and before the credit. For
- * deposits, the test hook before the credit follows insertTransfer.
+ * after-first-movement hook runs after the debit and before the credit.
+ * before-deposit-credit runs after insertTransfer and before the deposit credit.
  */
 export type CrashSimulationHook = (event: Readonly<CrashSimulationEvent>) => undefined;
 

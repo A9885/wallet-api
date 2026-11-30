@@ -40,7 +40,7 @@ Account and transaction amounts are in paise. Aggregate audit sums are decimal s
 | --- | --- | --- | --- |
 | `POST /accounts` | No body or JSON `{name?}` | `201` with `{id, name, balance, created_at}`. An omitted name returns null and balance starts at zero. | `400` invalid body or name |
 | `POST /accounts/:id/deposit` | JSON `{amount}` and `Idempotency-Key` | `200` with `{id, balance, transaction_id}` | `400` invalid ID, key, or body; `404` unknown account; `409` key conflict; `422` balance limit |
-| `POST /transfers` | JSON `{from, to, amount}` and `Idempotency-Key` | `200` with `{from_balance, to_balance, transaction_id}` | `400` invalid body, IDs, key, or self-transfer; `404` unknown account; `409` key conflict; `422` insufficient funds or balance limit |
+| `POST /transfers` | JSON `{from, to, amount}` and `Idempotency-Key` | `201` with `{from_balance, to_balance, transaction_id}` | `400` invalid body, IDs, key, or self-transfer; `404` unknown account; `409` key conflict; `422` insufficient funds or balance limit |
 | `GET /accounts/:id` | Positive integer account ID | `200` with `{id, name, balance, created_at}` | `400` malformed ID; `404` unknown account |
 | `GET /transfers/:transactionId` | Server reference in canonical `TXN-<ULID>` form | `200` with `{transaction_id, type, from_id, to_id, amount_paise, created_at}`. The lookup includes deposits, whose `from_id` is null. | `400` malformed reference; `404` unknown reference |
 | `GET /audit` | No body | `200` with `{total_balance_paise, total_deposited_paise, transfer_ledger_sum_paise, transfer_ledger_mismatch_count, account_balance_mismatch_count, negative_balance_count, ok}`. A completed audit with a failed invariant returns `ok: false`. | See shared errors |
@@ -75,7 +75,7 @@ Each write uses one synchronous `runInTransaction(fn)` call backed by better-sql
 1. Before the transaction, validate the ID, key, and body. Derive the scope and fingerprint.
 2. Begin the immediate transaction. Look up the key first. Return the stored status and body on a match, or raise `409` on a fingerprint conflict. Refusals do not reserve a key.
 3. Confirm the account exists or raise `404`. Generate a server-only reference using `TXN-` plus a ULID. Call `insertTransfer()` for the `DEPOSIT` row with a null sender before any ledger write.
-4. Run the test hook, if supplied, before the credit.
+4. Run the test hook at `before-deposit-credit`, if supplied.
 5. Apply a positive movement to the account. Require the existing balance to be at most `MAX_BALANCE - amount` in the update predicate. A zero-row update raises `422`, rolling back the transfer record. A successful update writes one positive ledger entry under the same reference.
 6. Read the updated balance with `getAccount()` inside the same immediate transaction. Build the response snapshot, save it with the fingerprint under the key, and return the snapshot from the callback for commit.
 
@@ -87,7 +87,7 @@ Each write uses one synchronous `runInTransaction(fn)` call backed by better-sql
 4. Debit the sender through `applyMovement()` with a conditional update requiring `balance_paise >= amount`. A zero-row update raises `422`. The successful update adds a negative ledger entry.
 5. Run the test hook at `after-first-movement`, if supplied, after the debit and before the credit.
 6. Credit the recipient through `applyMovement()` with the same cap predicate used for deposits. Add its positive ledger entry. A zero-row credit raises `422` and rolls back the debit, its entry, and the transfer row.
-7. Read both updated balances with `getAccount()` inside the same immediate transaction. Build the response snapshot, save it with the fingerprint under the key, and return the snapshot from the callback for commit. Replay returns the original reference and balances even if subsequent operations changed the wallets.
+7. Read both updated balances with `getAccount()` inside the same immediate transaction. Save the `201` response snapshot with the fingerprint under the key, then return the snapshot from the callback for commit. Replay returns the stored status and body, including the original reference and balances, even after subsequent wallet changes.
 
 ## Audit
 
@@ -110,8 +110,8 @@ Use isolated memory or file databases and ephemeral ports. Run HTTP checks throu
 | Edge and HTTP | Test amount boundaries, zero, negative, over-limit, fractional, exponent, string, boolean, null, and non-finite input. Cover malformed or oversized JSON, unsupported media, invalid IDs and names, missing or duplicate key headers, unknown accounts, and self-transfer. Test exact max balance and overflow for both deposit and recipient credit. Assert the error shape and full rollback. |
 | Idempotency | Same-key same-body deposit and transfer replay the original status, response, and reference even after other movements. Equivalent whitespace/field order replays; changed payload gives `409`. Check separate endpoint scopes, failed operations leaving the key available, and startup pruning strictly older than 24 hours while preserving unexpired keys and history. |
 | References | Both operation types return unique server-generated references; all ledger rows share the correct reference. Lookup returns exact details for both types. Malformed and unknown references return `400` and `404`. |
-| Concurrency 1 | Fund a sender with 100 paise. Release ten 30-paise requests to distinct recipients with distinct keys. Expect three `200` and seven `422`, sender balance 10, three credited recipients, and total 100. |
-| Concurrency 2 | Release ten identical requests with one key against a funded sender. Expect ten identical `200` responses and one committed transaction, one debit, and one credit. Use independent connections to the same test file for both concurrency scenarios so SQLite lock contention is exercised. |
+| Concurrency 1 | Fund a sender with 100 paise. Release ten 30-paise requests to distinct recipients with distinct keys. Expect three `201` and seven `422`, sender balance 10, three credited recipients, and total 100. |
+| Concurrency 2 | Release ten identical requests with one key against a funded sender. Expect ten identical `201` responses and one committed transaction, one debit, and one credit. Use independent connections to the same test file for both concurrency scenarios so SQLite lock contention is exercised. |
 | Crash safety | A test hook throws after the first movement to exercise rollback. In subprocess tests, terminate after the first movement and after the key save, then reopen and verify all precommit writes disappeared. Terminate after commit before sending the response, then verify retained balances, ledger, reference, and exact replay after restart. Include deposit and transfer paths. |
 | Audit | Check empty and clean databases. Use isolated corruption fixtures for a missing or wrong transfer ledger leg, a per-account balance drift that preserves global totals, an incorrect deposit total, and a negative balance. Check the individual counters and `ok: false`. |
 
