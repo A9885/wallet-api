@@ -59,6 +59,11 @@ The service has no authentication or authorization. It trusts callers to submit 
 
 The server binds to loopback. Idempotency keys older than 24 hours are deleted at startup, after which they can be used again. Before production use, add authentication, enforce access to individual accounts, and verify deposits through a trusted payment source. The next change would be a backup and restore procedure with a tested recovery drill.
 
+## Known limitations
+
+- SQLite's write-ahead log and full synchronization provide atomic recovery after abrupt process termination. Tests cover injected failures and graceful reopen. Tests that kill child processes before or after commit are deferred.
+- Account creation accepts malformed UTF-8 in names and stores replacement characters (`U+FFFD`).
+
 ## How I built it
 
 I used a contract-first workflow in Codex. The planner wrote the plan and TypeScript contracts. After approval, Builder A owned the database and repository, and Builder B owned validation and errors. They worked in parallel in separate Git worktrees while the tester wrote integration tests from the contract. Builder C added the services, routes, and server after the A and B merges. The auditor checked the running API and its money invariants, and the reviewer inspected the code. Each role had a defined file scope, with approval before contract changes and manual gates before merges.
