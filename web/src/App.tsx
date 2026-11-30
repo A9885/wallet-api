@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import Accounts from './Accounts';
+import Deposit from './Deposit';
 import Header from './Header';
 import type { Account, Audit } from './types';
 
@@ -47,7 +48,15 @@ export default function App() {
             void refresh();
           }}
         />
-        <div className="stack" />
+        <div className="stack">
+          <Deposit
+            account={accounts?.find((a) => a.id === selectedId)}
+            onDone={(msg) => {
+              setToast(msg);
+              void refresh();
+            }}
+          />
+        </div>
       </div>
       <div className="toast-region" role="status" aria-live="polite">
         {toast && <div className="toast">{toast}</div>}
