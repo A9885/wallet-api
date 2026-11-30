@@ -186,7 +186,7 @@ Assumptions / not verified:
 - `npm run verify` did not exist at this step; no QA gate output was recorded.
 - `git diff --stat main` as of this step cannot be reproduced; per-commit `git show --stat` is pasted instead.
 - Claims listed above are taken from commit subjects only and were not independently checked.
-- A pasted Builder C report for this commit claimed `npm run typecheck` → 0 errors and `npm test` → 75 passed. `npm run typecheck` did not exist then, so that claim is unsupported. 75 passed was not re-verified.
+- Note: an illustrative template example mentioning typecheck/75 tests was pasted during setup; it was not a Builder C report. Builder C's actual report claimed 75 tests passed in a combined checkout of agent/api and agent/tests; not re-verified at this commit.
 QA gate: NOT RECORDED (pre-protocol)
 Review: NOT REVIEWED
 Approved by:
