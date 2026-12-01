@@ -1185,5 +1185,5 @@ Assumptions / not verified:
 - The new tests were not mutation-checked against a deliberately broken implementation.
 - `node_modules` is a symlink to /Users/anjan/wallet/node_modules (gitignored).
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match; full suite re-run 12 files, 171 tests passed. Mutation check by the coordinator (changes reverted): owner check disabled -> 9 tests fail; token parser accepting garbage -> 4 tests fail (this corrects the 'not mutation-checked' note above). Existing-test edits read: only Authorization headers added, plus one adapted assertion (valid token acting for a nonexistent sender: 404 -> 403 per plan, 403 before 404), accepted by the user. Not covered: repeated Authorization header; 401-beats-404 on history only tested without a token.
+Approved by: Anjan (approved in chat: "Approve, merge")
