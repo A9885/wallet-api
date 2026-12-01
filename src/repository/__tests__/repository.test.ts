@@ -43,6 +43,7 @@ describe('wallet repository', () => {
   it('creates accounts and returns records by ID', () => {
     expect(repository.getAccount(sender)).toEqual({
       id: sender, name: 'Sender', balance_paise: 0, created_at: timestamp,
+      token_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(repository.getAccount(recipient)?.name).toBeNull();
     expect(repository.getAccount(recipient + 1)).toBeUndefined();
