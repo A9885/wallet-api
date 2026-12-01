@@ -1622,3 +1622,62 @@ Assumptions / not verified:
 QA gate: FAIL (typecheck, expected on this branch)
 Review: NOT REVIEWED
 Approved by:
+
+## 2026-12-01 Builder A – hosted data layer (libSQL)
+Branch / Commit: agent/hosted-data (cut from feature/hosted-db) / 7ac25fa (src/db.ts, src/repository/index.ts), 79b86ca (repository unit tests); this entry committed after.
+Claims:
+- `src/db.ts`: `openDatabase(config, {initialize})`, `verifySchema` (read-only), `initializeSchema` (one atomic write batch, CREATE TABLE IF NOT EXISTS + INSERT OR IGNORE, retried on BUSY, then verifySchema), `pruneIdempotency`, `SchemaError`, `dbConfigFromEnv`, `SCHEMA_VERSION = 3`. Version marker is `schema_meta`, not `user_version`. Same four tables and CHECKs as v2 plus `schema_meta`. Remote URLs: `import('@libsql/client/web')`; `file:` and `:memory:`: `import('@libsql/client')`. `intMode: 'number'`. Remote databases are never initialised. A v2 `wallet.db` is refused with "<path> has an unsupported schema ..." and the bytes are unchanged (test). Nothing writes, not even `journal_mode`, before the schema is known to be ours or empty.
+- `src/repository/index.ts`: async `createRepository`; `transaction(fn)` with a `TxRepository` bound to one write transaction (BEGIN retried at most 3 attempts on SQLITE_BUSY/LOCKED with 50-250 ms jitter; `fn` never re-run; commit or rollback, `close()` in `finally`; tx methods reject after close); `applyMovement` as before (conditional UPDATE, then exactly one ledger INSERT...SELECT, `false` on zero rows, throws "Movement requires a recorded transaction" otherwise); `saveIdempotency` throws `IdempotencyRaceError` (exported from `src/repository/index.ts`, the contract only declares it) on a key primary-key conflict; money and ids bound as bigint; `auditSnapshot` is one SELECT with sums `CAST(... AS TEXT)`; every integer read goes through a safe-integer assertion.
+- Foreign keys for every transaction: libsql opens each pooled connection with foreign_keys=ON (probe d) and `transaction()` reads `PRAGMA foreign_keys` on the transaction's own connection (file only) and rejects if it is 0 (test: client set to OFF is refused); `verifySchema` also checks it.
+- Tests: all existing repository/db/audit assertions adapted to async on their own temp `file:` databases (`src/repository/__tests__/tempdb.ts`, os.tmpdir, deleted afterEach). New: v2 refused and unchanged, zero-byte initialised, uninitialised refusal with no writes (file size stays 0), concurrent `initializeSchema` (one client and three clients), initialize is a no-op on the expected schema and refuses a foreign schema unwritten, transaction commit/rollback/handle closed, BEGIN retry bounds (fake client), commit failure rollback, real SQLITE_BUSY between two clients (gives up after 3; succeeds when released; client still usable afterwards), IdempotencyRaceError with full rollback, applyMovement and ledger rows, INTEGER typeof, audit sums as text beyond 2^53, token_hash NOT NULL UNIQUE index plan, 24 h prune boundary (cutoff kept) and prune at open, `dbConfigFromEnv` cases with no secret or URL in messages.
+Assertion changes forced by the async contract (meaning kept, none deleted or weakened):
+- "rolls back ... and rejects a promise callback" (expected TypeError for an async callback): obsolete, async callbacks are now the contract. The rollback half is kept; the promise half has no equivalent. Replaced by "never leaves a transaction open and closes the handle after commit or rollback".
+- "requires a transaction" (`applyMovement` outside a transaction threw 'active transaction'): `applyMovement` now exists only on `TxRepository`; the equivalent is a leaked handle rejecting with 'closed' after the transaction ended. The 'recorded transaction' assertion is unchanged.
+- "prevents replacement" expected /UNIQUE/ from the raw error; now expects `IdempotencyRaceError` per the contract.
+- `PRAGMA user_version = 3` "unexpected version" case became `UPDATE schema_meta SET version = 4`; the `:memory:` reference-schema builder in the CHECK test reads DDL from a temp database.
+Probe results (real, `@libsql/client` 0.18.0 node build, local temp files only, no network):
+- (a) `:memory:` + `client.transaction('write')`: works in 0.18.0. Data written before and inside the transaction was still there afterwards (count 2) and a second transaction saw it. This contradicts the plan's suspicion. The 0.18.0 client has a connection pool (default 20); `:memory:` is limited to one connection, so while a transaction is open any other client call rejects with TRANSACTION_ACTIVE. Tests still use temp files.
+- (b) `SELECT typeof(?)` with a bigint arg returns `integer`; with the JS number 5 it returns `real`. So all money and ids are bound as bigint (contract decision 11 confirmed, and ids too). With `intMode: 'number'` `SUM()` returns a JS number (9007199254740005 exact here); `CAST(SUM AS TEXT)` returns the exact decimal string; `intMode: 'bigint'` returns bigint; a stored integer above 2^53 throws "Received integer which cannot be safely represented as a JavaScript number".
+- (c) Inside a write transaction: CHECK violations raise `SQLITE_CONSTRAINT` (rawCode 275, "CHECK constraint failed: n>=0"); FOREIGN KEY violations raise `SQLITE_CONSTRAINT: FOREIGN KEY constraint failed`; `RETURNING` works (rows returned); `rowsAffected` is correct; rollback leaves nothing.
+- (d) `PRAGMA foreign_keys` is per connection. A fresh pooled connection has foreign_keys=1 by default (libsql default), synchronous=2 (FULL), journal_mode=delete, busy_timeout=0. Pragmas set with `client.execute` apply to whichever pooled connection ran it; a transaction borrows a pooled connection (it saw the OFF I had set when it got that same connection). Hence the per-transaction read-back in `transaction()`. `journal_mode=WAL` persists in the file.
+- (e) `sqlite_schema` is readable through the client, as are `schema_meta` and `PRAGMA user_version` (0 on a fresh file). A garbage file raises `SQLITE_NOTADB` (mapped to SchemaError unsupported). `batch(..., 'write')` is atomic (failed batch left no table).
+Findings that contradict or sharpen the plan (contract not changed):
+1. `busy_timeout=5000` cannot be honoured on a file URL. The native driver runs BEGIN synchronously, so a busy timeout blocks the whole event loop and a same-process writer can never commit meanwhile (probe: second transaction waited 5231 ms then SQLITE_BUSY although the holder committed at 800 ms). `FILE_BUSY_TIMEOUT_MS` in `src/db.ts` is 0 (BEGIN fails at once, the async retry does the waiting). One constant to change if the user wants 5000. Needs the user's decision; AGENTS.md and the plan say 5000.
+2. libsql 0.18.0 poisons a pooled connection after any statement fails with SQLITE_BUSY: every later COMMIT on it fails with "SQLITE_BUSY: cannot commit transaction - SQL statements in progress" (reproduced; ROLLBACK/SELECT between do not help; plain execute still works; `client.reconnect()` heals it). Handling: file databases serialise `transaction()` and `createAccount` per client with a promise queue (so no other transaction of that client is open), and call `reconnect()` after a busy failure. Remote clients are not serialised and not reconnected. Consequence: within one process on a file database, write transactions never overlap (real single-writer behaviour); between separate clients or processes, BEGIN contention still produces up to 3 attempts then SQLITE_BUSY. The Tester's "ten simultaneous requests through separate clients" test will hit this and 503 more than a longer retry would; that is by contract (3 attempts). Nothing in this applies to Turso (unverified).
+3. The 3-attempt retry (jitter 50-250 ms) is applied only to BEGIN as the contract says; non-transaction writes (`createAccount`, prune) are not retried.
+Commands run and real output:
+- `npx vitest run src/repository` →
+```
+ Test Files  1 failed | 2 passed (3)
+      Tests  1 failed | 61 passed (62)
+```
+  The 1 failure is `src/repository/__tests__/audit.test.ts`: it drives `createApp(db)` (Builder C, still synchronous better-sqlite3 code) and gets `expected 200 "OK", got 401 "Unauthorized"` on the deposit. Waiting on Builder C; not weakened. Its repository-side twin (`reports a misdirected deposit (repository-level twin ...)` in repository.test.ts) passes. db.test.ts and repository.test.ts: all pass.
+- `git diff --stat feature/hosted-db` (before this entry):
+```
+ src/db.ts                                   | 230 ++++++++++-----
+ src/repository/__tests__/audit.test.ts      |  59 ++--
+ src/repository/__tests__/db.test.ts         | 438 ++++++++++++++++++++--------
+ src/repository/__tests__/repository.test.ts | 403 ++++++++++++++++---------
+ src/repository/__tests__/tempdb.ts          |  33 +++
+ src/repository/index.ts                     | 347 ++++++++++++++--------
+ 6 files changed, 1016 insertions(+), 494 deletions(-)
+```
+- `npm run verify -- --role builder_a --base feature/hosted-db` (tail, verbatim):
+```
+FAIL  tests — 65 failed
+PASS  scope (builder_a)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: typecheck, tests
+```
+  Typecheck: 49 errors, 0 in src/db.ts or src/repository/. By file: src/routes/index.ts 15, src/services/wallet.ts 11, tests/support.ts 9, tests/wal-concurrency.integration.test.ts 4, tests/auth.integration.test.ts 3, tests/crash.integration.test.ts 3, src/validation/auth.ts 2, src/server.ts 1, tests/fixtures/wal-writer.ts 1. All belong to Builders B and C and the Tester.
+  Tests (`npx vitest run`): 65 failed | 140 passed (205). Failing files: tests/auth.integration.test.ts 34, tests/wallet.integration.test.ts 22, tests/concurrency.integration.test.ts 3, tests/crash.integration.test.ts 3, tests/wal-concurrency.integration.test.ts 2, src/repository/__tests__/audit.test.ts 1 (waits on Builder C). `logs/test-baseline.txt` unchanged (171).
+Assumptions / not verified:
+- Nothing was run against Turso or any network URL. The `@libsql/client/web` import path, `libsql://` URLs, the remote branch of `openDatabase`, remote `sqlite_schema` reads, remote foreign keys and whether remote BEGIN contention poisons connections are untested. The remote client is not serialised or reconnected.
+- `IdempotencyRaceError` is exported from `src/repository/index.ts` (runtime class); Builder C and B should import it from there. The contract does not say where it lives.
+- `FILE_BUSY_TIMEOUT_MS = 0` deviates from the 5000 in AGENTS.md and the plan (finding 1); needs the user's decision.
+- Tested only on this machine (darwin, Node and libsql 0.18.0 as installed); a corrupt-file path other than SQLITE_NOTADB is untested.
+- `src/db.ts` exports `SCHEMA_VERSION` and `FILE_BUSY_TIMEOUT_MS` in addition to the contract.
+QA gate: FAIL (typecheck and tests fail only in files owned by other roles, plus the one audit test waiting on Builder C; not done by the protocol)
+Review:
+Approved by:
