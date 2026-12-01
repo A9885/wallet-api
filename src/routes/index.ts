@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Router, type Request } from 'express';
+import express, { Router, type Request } from 'express';
 import type { AccountReadRepository, AccountRecord, AccountResponse, AccountTransferResponse, AppOptions, AuditResponse, CreateAccountResponse, ListAccountsResponse, TransactionResponse } from '../contracts.ts';
 import { NotFoundError, UnsupportedMediaTypeError } from '../errors.ts';
 import { createWalletService } from '../services/wallet.ts';
@@ -46,8 +46,10 @@ export function createRoutes(repository: AccountReadRepository, options?: AppOpt
   const router = Router();
   const wallet = createWalletService(repository, options);
   const auth = requireAuth(repository);
+  // Parsed per route, after auth, so a bad token is a 401 even with a malformed body.
+  const parseJson = express.json({ limit: '10kb', verify: captureJsonBody });
 
-  router.post('/accounts', (request, response) => {
+  router.post('/accounts', parseJson, (request, response) => {
     jsonBody(request);
     const { name } = validateCreateAccountBody(request.body);
     const token = generateToken();
@@ -55,7 +57,7 @@ export function createRoutes(repository: AccountReadRepository, options?: AppOpt
     response.status(201).json({ account: accountResponse(account), token } satisfies CreateAccountResponse);
   });
 
-  router.post('/accounts/:id/deposit', auth, (request, response) => {
+  router.post('/accounts/:id/deposit', auth, parseJson, (request, response) => {
     const id = validateAccountId(request.params.id);
     assertOwner(request.auth, id);
     const body = validateDepositBody(request.body, jsonBody(request));
@@ -63,7 +65,7 @@ export function createRoutes(repository: AccountReadRepository, options?: AppOpt
     response.status(result.status).json(result.body);
   });
 
-  router.post('/transfers', auth, (request, response) => {
+  router.post('/transfers', auth, parseJson, (request, response) => {
     const body = validateTransferBody(request.body, jsonBody(request));
     const key = idempotencyKey(request);
     assertOwner(request.auth, body.from);
