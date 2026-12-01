@@ -271,3 +271,8 @@ dl.receipt dd { margin: 0; overflow-wrap: anywhere; }
   .filters > div:last-child { flex: 1 1 100%; }
   .filters select { width: 100%; }
 }
+
+.token-notice { border-color: var(--accent); margin-bottom: var(--space-lg); }
+.token-notice h2 { font-size: 1.1rem; margin-bottom: 6px; }
+.token-notice .row { margin-top: 12px; flex-wrap: wrap; }
+.token-notice input { flex: 1 1 240px; min-width: 0; font-family: ui-monospace, monospace; }

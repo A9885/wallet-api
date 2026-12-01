@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { accountName, api, initials } from './api';
 import Panel from './Panel';
 import Sidebar from './Sidebar';
+import { getToken, heldIds } from './tokens';
+import TokenNotice from './TokenNotice';
 import type { Account, Audit } from './types';
 
 /** Reads ?account=N; anything that is not a positive integer counts as "none". */
@@ -18,6 +20,7 @@ export default function App() {
   const [urlId, setUrlId] = useState(idFromUrl);
   const [version, setVersion] = useState(0);
   const [toast, setToast] = useState('');
+  const [newToken, setNewToken] = useState<string | null>(null); // shown once, never persisted here
   const seq = useRef(0);
 
   // Unknown or missing id in the URL falls back to the first account.
@@ -30,10 +33,18 @@ export default function App() {
     const mine = ++seq.current;
     setVersion((v) => v + 1);
     const [a, l] = await Promise.allSettled([api<Audit>('GET', '/audit'), api<Account[]>('GET', '/accounts')]);
+    // The list is public (name only); each held account's balance comes from its own authenticated GET.
+    let list = l.status === 'fulfilled' ? l.value : null;
+    if (list) {
+      const held = heldIds().filter((id) => list!.some((x) => x.id === id));
+      const own = await Promise.allSettled(held.map((id) => api<Account>('GET', `/accounts/${id}`, { auth: id })));
+      const full = new Map(own.flatMap((r) => (r.status === 'fulfilled' ? [[r.value.id, r.value] as const] : [])));
+      list = list.map((x) => full.get(x.id) ?? { id: x.id, name: x.name });
+    }
     if (mine !== seq.current) return; // a newer refresh superseded this one
     setAudit(a.status === 'fulfilled' ? a.value : null);
     setAuditFailed(a.status === 'rejected');
-    if (l.status === 'fulfilled') setAccounts(l.value);
+    if (list) setAccounts(list);
     setAccountsFailed(l.status === 'rejected');
   }, []);
 
@@ -44,6 +55,13 @@ export default function App() {
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // A rejected token was dropped: reload so that account shows as unavailable.
+  useEffect(() => {
+    const onDrop = () => void refresh();
+    window.addEventListener('wallet-tokens', onDrop);
+    return () => window.removeEventListener('wallet-tokens', onDrop);
   }, [refresh]);
 
   useEffect(() => {
@@ -80,7 +98,8 @@ export default function App() {
         auditFailed={auditFailed}
         onSelect={select}
         onReload={() => void refresh()}
-        onCreated={(account) => {
+        onCreated={(account, token) => {
+          setNewToken(token);
           setAccounts((list) => [...(list ?? []), account]);
           history.pushState(null, '', `?account=${account.id}`);
           setUrlId(account.id);
@@ -97,7 +116,11 @@ export default function App() {
           {account && <span className="top-avatar" aria-hidden="true">{initials(account)}</span>}
         </header>
         {accounts?.length === 0 && <p className="muted">Create your first account</p>}
-        {account && (
+        {newToken && <TokenNotice token={newToken} onClose={() => setNewToken(null)} />}
+        {account && !getToken(account.id) && (
+          <p className="card muted" role="status">This account's token isn't available in this browser</p>
+        )}
+        {account && getToken(account.id) && (
           <Panel key={account.id} account={account} accounts={accounts ?? []} version={version} onDone={done} />
         )}
       </main>

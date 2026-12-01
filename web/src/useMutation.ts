@@ -4,6 +4,8 @@ import { ApiError, NetworkError, api } from './api';
 export interface Names { insufficient: string; limit: string }
 
 function describe(err: ApiError, names: Names): string {
+  if (err.status === 401) return "This browser's token for this account was rejected";
+  if (err.status === 403) return "This browser's token isn't allowed to do that";
   if (err.code === 'insufficient_funds') return `Not enough balance in ${names.insufficient}`;
   if (err.code === 'balance_limit') return `This would take ${names.limit} over the balance limit`;
   if (err.code === 'not_found') return 'Account not found';
@@ -19,7 +21,7 @@ export function useMutation<T>() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [canRetry, setCanRetry] = useState(false);
-  const last = useRef<{ path: string; body: unknown; key: string; names: Names } | null>(null);
+  const last = useRef<{ path: string; body: unknown; key: string; names: Names; auth: number } | null>(null);
 
   async function send(): Promise<T | undefined> {
     const req = last.current;
@@ -28,7 +30,7 @@ export function useMutation<T>() {
     setError('');
     setCanRetry(false);
     try {
-      const data = await api<T>('POST', req.path, { body: req.body, key: req.key });
+      const data = await api<T>('POST', req.path, { body: req.body, key: req.key, auth: req.auth });
       last.current = null;
       return data;
     } catch (err) {
@@ -51,8 +53,8 @@ export function useMutation<T>() {
     canRetry,
     setError,
     clear() { if (!canRetry) setError(''); },
-    submit(path: string, body: unknown, names: Names) {
-      last.current = { path, body, key: crypto.randomUUID(), names };
+    submit(path: string, body: unknown, names: Names, auth: number) {
+      last.current = { path, body, key: crypto.randomUUID(), names, auth };
       return send();
     },
     retry: send,

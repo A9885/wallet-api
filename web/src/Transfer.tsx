@@ -40,7 +40,7 @@ export default function Transfer({ from, accounts, onDone }: Props) {
     finish(await m.submit('/transfers', { from: from.id, to: b.id, amount: parsed.paise }, {
       insufficient: accountName(from),
       limit: accountName(b),
-    }));
+    }, from.id));
   }
 
   const err = fieldError || m.error;
@@ -57,7 +57,7 @@ export default function Transfer({ from, accounts, onDone }: Props) {
               <label htmlFor="tr-from">From</label>
               <div className="from-wrap">
                 <span className="avatar sm" aria-hidden="true">{initials(from)}</span>
-                <input id="tr-from" readOnly value={`${labelOf(from)} (${formatRupees(from.balance)})`} />
+                <input id="tr-from" readOnly value={`${labelOf(from)} (${from.balance === undefined ? '—' : formatRupees(from.balance)})`} />
               </div>
             </div>
             <div className="field">

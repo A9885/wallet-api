@@ -1187,3 +1187,50 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commits and diff stat match; full suite re-run 12 files, 171 tests passed. Mutation check by the coordinator (changes reverted): owner check disabled -> 9 tests fail; token parser accepting garbage -> 4 tests fail (this corrects the 'not mutation-checked' note above). Existing-test edits read: only Authorization headers added, plus one adapted assertion (valid token acting for a nonexistent sender: 404 -> 403 per plan, 403 before 404), accepted by the user. Not covered: repeated Authorization header; 401-beats-404 on history only tested without a token.
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01] UI Builder – adapt web/ to token auth
+Branch / Commit: agent/auth-ui / 84da939
+Claims:
+- web/ now stores tokens from `POST /accounts` in one sessionStorage key (`wallet.tokens`, JSON map id -> token), all access in try/catch (`web/src/tokens.ts`).
+- `api()` takes `auth: <accountId>` and adds `Authorization: Bearer` from storage; deposit, transfer, history and the per-account balance GET use it. Tokens are not in URLs, logs, error messages or toasts.
+- New account: `TokenNotice` shows the token once (read-only input, Copy, Dismiss, "won't be shown again" warning); held only in React state until dismissed.
+- Accounts without a held token: main panel shows exactly "This account's token isn't available in this browser"; no protected calls; sidebar shows name only. Held accounts get balance from `GET /accounts/:id` with their own token (refresh fetches each separately). No browser-side balance maths.
+- Transfer: from = selected account, "to" lists other accounts by name/id; same Idempotency-Key reused on Retry. 401 -> "This browser's token for this account was rejected" and the token is dropped (account then shows "isn't available"); 403 -> "This browser's token isn't allowed to do that".
+Files changed (git diff --stat feature/auth):
+```
+ web/src/App.tsx         | 29 ++++++++++++++++++++++++++---
+ web/src/Deposit.tsx     |  2 +-
+ web/src/History.tsx     |  2 +-
+ web/src/Panel.tsx       |  2 +-
+ web/src/Sidebar.tsx     | 14 ++++++++------
+ web/src/TokenNotice.tsx | 27 +++++++++++++++++++++++++++
+ web/src/Transfer.tsx    |  4 ++--
+ web/src/api.ts          | 10 +++++++++-
+ web/src/styles.css      |  5 +++++
+ web/src/tokens.ts       | 33 +++++++++++++++++++++++++++++++++
+ web/src/types.ts        | 10 ++++++++--
+ web/src/useMutation.ts  | 10 ++++++----
+ 12 files changed, 127 insertions(+), 21 deletions(-)
+```
+Commands run and real output:
+`npm run build` in web/: tsc -b and vite build succeeded (43 modules, built in 279ms).
+Live API on port 3100 with a temp DB (deleted after): create x2 -> 201 `{account, token}`; `GET /accounts` public -> `[{id,name}...]`; with Alice's token -> Alice entry has balance, Bob's stays `{id,name}`; deposit 50000 -> balance 50000; transfer 20000 1->2 -> from_balance 30000, to_balance 20000; `GET /accounts/1` with token -> balance 30000; history -> 2 rows; Bob's token on account 1 -> 403; altered token -> 401; `GET /audit` -> ok true.
+`npm run verify -- --role ui_builder --base feature/auth`:
+```
+> verify
+> node scripts/verify.mjs --role ui_builder --base feature/auth
+PASS  typecheck
+PASS  tests — 171 passed (baseline 171)
+PASS  scope (ui_builder)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+Assumptions / not verified:
+- No real browser: nothing rendered. Not checked visually: token notice layout, copy button, dark mode, 375px overflow, focus order, aria-live announcements, sidebar without balances, the "isn't available" card.
+- sessionStorage behaviour, the 401 drop-and-refresh path and the Retry key reuse were not exercised in a browser (code paths only; curl used the same request shapes).
+- The new token sits in a read-only input value while the notice is open, so it is in the DOM; it is not page text or in any log/URL.
+- web/node_modules and node_modules are symlinks to /Users/anjan/wallet (gitignored).
+QA gate: PASS
+Review:
+Approved by:

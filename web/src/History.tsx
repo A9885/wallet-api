@@ -20,7 +20,7 @@ export default function History({ accounts, selectedId, version }: Props) {
 
   useEffect(() => {
     let stale = false;
-    api<AccountTransfer[]>('GET', `/accounts/${selectedId}/transfers`)
+    api<AccountTransfer[]>('GET', `/accounts/${selectedId}/transfers`, { auth: selectedId })
       .then((r) => !stale && (setRows(r), setFailed(false)))
       .catch(() => !stale && setFailed(true));
     return () => { stale = true; };

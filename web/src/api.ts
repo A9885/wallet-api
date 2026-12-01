@@ -1,3 +1,5 @@
+import { dropToken, getToken } from './tokens';
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
     super(message);
@@ -10,11 +12,16 @@ export class NetworkError extends Error {}
 export async function api<T>(
   method: 'GET' | 'POST',
   path: string,
-  opts: { body?: unknown; key?: string } = {},
+  opts: { body?: unknown; key?: string; auth?: number } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.key) headers['Idempotency-Key'] = opts.key;
+  if (opts.auth !== undefined) {
+    const t = getToken(opts.auth);
+    if (!t) throw new ApiError(401, 'unauthorized', 'No token');
+    headers.Authorization = `Bearer ${t}`;
+  }
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
@@ -26,6 +33,7 @@ export async function api<T>(
     throw new NetworkError("Couldn't reach the server");
   }
   const data = await res.json().catch(() => null);
+  if (res.status === 401 && opts.auth !== undefined) dropToken(opts.auth);
   if (!res.ok) throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? 'Request failed');
   return data as T;
 }

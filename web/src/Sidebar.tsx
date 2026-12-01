@@ -2,7 +2,8 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ApiError, accountName, api, initials, labelOf } from './api';
 import Icon from './Icon';
 import { formatRupees } from './money';
-import type { Account, Audit } from './types';
+import { setToken } from './tokens';
+import type { Account, Audit, CreatedAccount } from './types';
 
 interface Props {
   accounts: Account[] | null;
@@ -12,7 +13,7 @@ interface Props {
   auditFailed: boolean;
   onSelect: (id: number) => void;
   onReload: () => void;
-  onCreated: (account: Account) => void;
+  onCreated: (account: Account, token: string) => void;
 }
 
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -44,10 +45,11 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
     setError('');
     setPending(true);
     try {
-      const account = await api<Account>('POST', '/accounts', { body: { name: trimmed } });
+      const { account, token } = await api<CreatedAccount>('POST', '/accounts', { body: { name: trimmed } });
+      setToken(account.id, token);
       setName('');
       setOpen(false);
-      onCreated(account);
+      onCreated(account, token);
     } catch (err) {
       setError(err instanceof ApiError && err.status === 400 ? err.message : "Couldn't reach the server");
     } finally {
@@ -128,7 +130,7 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
                 <span className="avatar" aria-hidden="true">{initials(a)}</span>
                 <span className="acct-text">
                   <span className="acct-name">{labelOf(a)}</span>
-                  <span className="acct-bal">{formatRupees(a.balance)}</span>
+                  {a.balance !== undefined && <span className="acct-bal">{formatRupees(a.balance)}</span>}
                 </span>
               </li>
             ))}
@@ -137,7 +139,7 @@ export default function Sidebar({ accounts, loadError, selectedId, audit, auditF
             <label htmlFor="acct-select" className="sr-only">Switch account</label>
             <select id="acct-select" value={selectedId ?? ''} onChange={(e) => onSelect(Number(e.target.value))}>
               {accounts.map((a) => (
-                <option key={a.id} value={a.id}>{labelOf(a)} · {formatRupees(a.balance)}</option>
+                <option key={a.id} value={a.id}>{labelOf(a)}{a.balance !== undefined && ` · ${formatRupees(a.balance)}`}</option>
               ))}
             </select>
           </div>
