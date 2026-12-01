@@ -1,4 +1,4 @@
-// Handoff gate: node scripts/verify.mjs [--role <role>]. Exit 0 only if every check passes.
+// Handoff gate: node scripts/verify.mjs [--role <role>] [--base <ref>]. Exit 0 only if every check passes.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -53,7 +53,7 @@ export function findSecrets(text) {
 const sh = (cmd, args) => spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const lines = (r) => r.stdout.split('\n').filter(Boolean);
 
-function checks(role) {
+function checks(role, base = 'main') {
   const results = [];
   const add = (name, ok, msg = '') => {
     results.push({ name, ok });
@@ -78,7 +78,7 @@ function checks(role) {
     try {
       const map = JSON.parse(readFileSync(ROOT + 'scripts/ownership.json', 'utf8'));
       const changed = [
-        ...lines(sh('git', ['diff', '--name-only', 'main'])),
+        ...lines(sh('git', ['diff', '--name-only', base])),
         ...lines(sh('git', ['ls-files', '--others', '--exclude-standard'])),
       ].filter((f) => !f.startsWith('node_modules/'));
       const bad = outsideScope([...new Set(changed)], role, map);
@@ -112,7 +112,8 @@ function main() {
     console.log('FAIL  --role needs a value');
     process.exit(1);
   }
-  const { results, totals, baseline } = checks(role);
+  const b = process.argv.indexOf('--base');
+  const { results, totals, baseline } = checks(role, b > -1 ? process.argv[b + 1] : 'main');
   const ok = results.every((r) => r.ok);
   if (ok && totals.passed > baseline) writeFileSync(ROOT + BASELINE_FILE, `${totals.passed}\n`);
   console.log(ok ? 'VERIFY PASS' : `VERIFY FAIL: ${results.filter((r) => !r.ok).map((r) => r.name).join(', ')}`);

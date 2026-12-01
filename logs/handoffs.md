@@ -954,3 +954,17 @@ Assumptions / not verified:
 QA gate: FAIL (typecheck, expected: contract ahead of implementation)
 Review: NOT REVIEWED
 Approved by: Anjan (approved in chat: "Approve as written" — contract and plan only; the typecheck failure is expected until Builders A, C and the Tester land; AGENTS.md left unchanged)
+
+## 2026-12-01 Coordinator (Builder C scope: scripts/) – verify --base option
+Branch / Commit: feature/auth / see `git log` (message "Tooling: verify --base ref for stacked branches")
+Claims:
+- `scripts/verify.mjs` accepts `--base <ref>` (default `main`) for the scope check, so builder branches cut from `feature/auth` are compared with it instead of `main` (otherwise the planner's `plan.md` and `src/contracts.ts` would fail every builder's scope check).
+Files changed: `scripts/verify.mjs` (1 line signature, 1 diff base, 1 flag parse, usage comment).
+Commands run and real output:
+- `npx vitest run scripts` → `Test Files  1 passed (1)` / `Tests  8 passed (8)`
+Assumptions / not verified:
+- Full `npm run verify` not run for this change: typecheck is red on this branch by design until Builders A and C and the Tester land (see the Planner entry). The `--base` flag itself was not exercised yet; the first builder run will do that.
+- Made by the coordinator, outside any builder's own step; Builder C's scope per `scripts/ownership.json`.
+QA gate: FAIL (typecheck, expected on this branch)
+Review: NOT REVIEWED
+Approved by:
