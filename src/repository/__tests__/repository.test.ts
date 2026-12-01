@@ -4,6 +4,9 @@ import { openDb } from '../../db.ts';
 import { createRepository } from '../index.ts';
 
 const timestamp = '2026-01-01T00:00:00.000Z';
+let hashCount = 0;
+/** A distinct valid 64-hex token hash per call. */
+const hash = () => (++hashCount).toString(16).padStart(64, '0');
 
 describe('wallet repository', () => {
   let db: ReturnType<typeof openDb>;
@@ -14,8 +17,8 @@ describe('wallet repository', () => {
   beforeEach(() => {
     db = openDb(':memory:');
     repository = createRepository(db);
-    sender = repository.createAccount('Sender', timestamp).id;
-    recipient = repository.createAccount(null, timestamp).id;
+    sender = repository.createAccount('Sender', timestamp, hash()).id;
+    recipient = repository.createAccount(null, timestamp, hash()).id;
   });
 
   afterEach(() => db.close());
@@ -40,6 +43,7 @@ describe('wallet repository', () => {
   it('creates accounts and returns records by ID', () => {
     expect(repository.getAccount(sender)).toEqual({
       id: sender, name: 'Sender', balance_paise: 0, created_at: timestamp,
+      token_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(repository.getAccount(recipient)?.name).toBeNull();
     expect(repository.getAccount(recipient + 1)).toBeUndefined();
@@ -184,16 +188,36 @@ describe('account reads', () => {
   });
 
   it('lists named and unnamed accounts by ascending ID', () => {
-    const a = repo.createAccount('Asha', timestamp);
-    const b = repo.createAccount(null, timestamp);
+    const a = repo.createAccount('Asha', timestamp, hash());
+    const b = repo.createAccount(null, timestamp, hash());
     expect(repo.listAccounts()).toEqual([a, b]);
     expect(repo.listAccounts().map((x) => x.name)).toEqual(['Asha', null]);
   });
 
+  it('finds an account by token hash and misses unknown hashes', () => {
+    const h = hash();
+    const a = repo.createAccount('A', timestamp, h);
+    expect(repo.getAccountByTokenHash(h)).toEqual(a);
+    expect(repo.getAccountByTokenHash(hash())).toBeUndefined();
+  });
+
+  it('rejects a duplicate token hash', () => {
+    const h = hash();
+    repo.createAccount('A', timestamp, h);
+    expect(() => repo.createAccount('B', timestamp, h)).toThrow(/UNIQUE/);
+  });
+
+  it.each(['', 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), 'g'.repeat(64)])(
+    'rejects malformed token hash %j',
+    (bad) => {
+      expect(() => repo.createAccount('A', timestamp, bad)).toThrow(/CHECK/);
+    },
+  );
+
   it('returns deposit, sent and received history, newest first with row ID tie-break', () => {
-    const a = repo.createAccount('A', timestamp).id;
-    const b = repo.createAccount(null, timestamp).id;
-    const c = repo.createAccount(null, timestamp).id;
+    const a = repo.createAccount('A', timestamp, hash()).id;
+    const b = repo.createAccount(null, timestamp, hash()).id;
+    const c = repo.createAccount(null, timestamp, hash()).id;
     move('TXN-1', 'DEPOSIT', null, a, 500, '2026-01-01T00:00:01.000Z');
     move('TXN-2', 'TRANSFER', a, b, 100, '2026-01-01T00:00:02.000Z');
     move('TXN-3', 'TRANSFER', a, b, 50, '2026-01-01T00:00:02.000Z'); // created_at tie with TXN-2
@@ -207,7 +231,7 @@ describe('account reads', () => {
   });
 
   it('returns empty history for a known account with none', () => {
-    const a = repo.createAccount('A', timestamp).id;
+    const a = repo.createAccount('A', timestamp, hash()).id;
     expect(repo.listAccountTransactions(a)).toEqual([]);
   });
 });

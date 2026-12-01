@@ -30,7 +30,7 @@ export default function Deposit({ account, onDone }: { account: Account; onDone:
     setFieldError('');
     sent.current = parsed.paise;
     const n = accountName(account);
-    finish(await m.submit(`/accounts/${account.id}/deposit`, { amount: parsed.paise }, { insufficient: n, limit: n }), parsed.paise);
+    finish(await m.submit(`/accounts/${account.id}/deposit`, { amount: parsed.paise }, { insufficient: n, limit: n }, account.id), parsed.paise);
   }
 
   async function retry() {

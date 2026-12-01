@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 
 const MAX_AMOUNT: typeof import('./contracts.ts').MAX_AMOUNT = 100_000_000;
 const MAX_BALANCE: typeof import('./contracts.ts').MAX_BALANCE = 1_000_000_000;
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const IDEMPOTENCY_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 const schema = `
@@ -11,7 +11,9 @@ const schema = `
     name TEXT,
     balance_paise INTEGER NOT NULL DEFAULT 0
       CHECK (balance_paise BETWEEN 0 AND ${MAX_BALANCE}),
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE
+      CHECK (length(token_hash) = 64 AND token_hash NOT GLOB '*[^0-9a-f]*')
   ) STRICT;
 
   CREATE TABLE IF NOT EXISTS transfers (

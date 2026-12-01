@@ -899,3 +899,389 @@ Assumptions / not verified:
 QA gate: PASS
 Review: NOT REVIEWED
 Approved by:
+
+## [2026-12-01 05:31] Planner – per-account token authentication (contract and plan, awaiting approval)
+Branch / Commit: feature/auth / afa966a
+Claims:
+- `src/contracts.ts` now declares: `CreateAccountResponse {account, token}`, `PublicAccountResponse {id, name}`, `ListAccountsResponse` as a mix of public and own entries, error codes `unauthorized` and `forbidden` with `UnauthorizedError` (401) and `ForbiddenError` (403), `AccountRecord.token_hash`, `Repository.createAccount(name, createdAt, tokenHash)` and `getAccountByTokenHash`, and the auth helpers (`generateToken`, `hashToken`, `tokenHashesEqual`, `parseBearerToken`, `requireAuth`, `optionalAuth`, `assertOwner`, `AuthContext`).
+- `plan.md` now has an Authentication section (token format and storage, header parsing, check order 401 → 400 → 403 → 404/409/422, route table, migration, ownership of the work), updated HTTP contract rows and error table, a new Auth test group, a README outline bullet, and a "Decisions for approval" list (9 items).
+- The approved transaction order and the `applyMovement()` signature are unchanged; auth runs before `runInTransaction`.
+- No implementation, tests, `AGENTS.md`, README or `web/` were changed.
+Files changed (git diff --stat main):
+```
+ plan.md          | 67 +++++++++++++++++++++++++++++++++++++++++++++++---------
+ src/contracts.ts | 67 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 2 files changed, 121 insertions(+), 13 deletions(-)
+```
+Commands run and real output:
+```
+$ npm run verify -- --role planner
+
+> verify
+> node scripts/verify.mjs --role planner
+
+FAIL  typecheck
+> typecheck
+> tsc --noEmit
+
+src/repository/__tests__/audit.test.ts(12,34): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/audit.test.ts(13,30): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(17,25): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(18,28): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(187,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(188,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(194,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(195,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(196,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(210,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/index.ts(111,3): error TS2741: Property 'getAccountByTokenHash' is missing in type '{ createAccount(name: string | null, createdAt: string): AccountRecord; getAccount(id: number): AccountRecord | undefined; listAccounts(): AccountRecord[]; ... 7 more ...; runInTransaction<T>(fn: () => T): T; }' but required in type 'AccountReadRepository'.
+src/routes/index.ts(51,32): error TS2554: Expected 3 arguments, but got 2.
+PASS  tests — 98 passed (baseline 98)
+PASS  scope (planner)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: typecheck
+exit=1
+```
+- The 12 typecheck errors are all caused by the contract running ahead of the code: 10 test calls to `createAccount` with 2 arguments (`src/repository/__tests__/audit.test.ts` x2, `src/repository/__tests__/repository.test.ts` x8), `src/repository/index.ts` missing `getAccountByTokenHash`, and `src/routes/index.ts(51)` calling `createAccount` with 2 arguments. They belong to Builder A (repository and its tests), Builder C (routes) and the Tester; the Planner cannot edit those files. They will clear when those steps land.
+Assumptions / not verified:
+- This step is NOT DONE by the protocol: `npm run verify` fails on typecheck. It is submitted for the user's approval, not as complete work.
+- Nothing was run against the new contract. The helper signatures and the check order are design, not tested behavior.
+- Whether the contract's `RequestHandler` import from express fits the way routes are composed: not verified until Builder B and C implement against it.
+- The nine items under "Decisions for approval" in plan.md are open questions with a default; none is decided.
+- `AGENTS.md` still says authentication is out of scope; not edited (needs explicit assignment).
+- The existing `wallet.db` will be refused by the new schema; not tested yet.
+QA gate: FAIL (typecheck, expected: contract ahead of implementation)
+Review: NOT REVIEWED
+Approved by: Anjan (approved in chat: "Approve as written" — contract and plan only; the typecheck failure is expected until Builders A, C and the Tester land; AGENTS.md left unchanged)
+
+## 2026-12-01 Coordinator (Builder C scope: scripts/) – verify --base option
+Branch / Commit: feature/auth / see `git log` (message "Tooling: verify --base ref for stacked branches")
+Claims:
+- `scripts/verify.mjs` accepts `--base <ref>` (default `main`) for the scope check, so builder branches cut from `feature/auth` are compared with it instead of `main` (otherwise the planner's `plan.md` and `src/contracts.ts` would fail every builder's scope check).
+Files changed: `scripts/verify.mjs` (1 line signature, 1 diff base, 1 flag parse, usage comment).
+Commands run and real output:
+- `npx vitest run scripts` → `Test Files  1 passed (1)` / `Tests  8 passed (8)`
+Assumptions / not verified:
+- Full `npm run verify` not run for this change: typecheck is red on this branch by design until Builders A and C and the Tester land (see the Planner entry). The `--base` flag itself was not exercised yet; the first builder run will do that.
+- Made by the coordinator, outside any builder's own step; Builder C's scope per `scripts/ownership.json`.
+QA gate: FAIL (typecheck, expected on this branch)
+Review: NOT REVIEWED
+Approved by:
+
+## 2026-12-01 Builder A – per-account token auth, data layer
+Branch / Commit: agent/auth-data (cut from feature/auth) / f11651a (code); handoff entry in the following commit
+Claims:
+- `accounts.token_hash TEXT NOT NULL UNIQUE` with CHECK (length 64, only 0-9a-f); `SCHEMA_VERSION` is 2 (`src/db.ts`).
+- `createAccount(name, createdAt, tokenHash)` and `getAccountByTokenHash(tokenHash)` (parameterised, served by the UNIQUE index); every account SELECT/RETURNING includes `token_hash` (`src/repository/index.ts`).
+- Unit tests added/updated: v1 database refused with the file unchanged; hash lookup hit/miss; duplicate hash rejected; 5 malformed hashes rejected by the CHECK; `listAccounts` returns records. Existing "unexpected version" case moved from 2 to 3 because 2 is now valid.
+- `npx vitest run src`: 5 files, 68 tests passed.
+Files changed (git diff --stat feature/auth):
+ src/db.ts                                   |  6 +++--
+ src/repository/__tests__/audit.test.ts      |  4 +--
+ src/repository/__tests__/db.test.ts         | 33 ++++++++++++++++++++----
+ src/repository/__tests__/repository.test.ts | 40 +++++++++++++++++++++++------
+ src/repository/index.ts                     | 20 ++++++++++-----
+ 5 files changed, 79 insertions(+), 24 deletions(-)
+Commands run and real output:
+$ npm run verify -- --role builder_a --base feature/auth
+FAIL  typecheck
+src/routes/index.ts(51,32): error TS2554: Expected 3 arguments, but got 2.
+FAIL  tests — 30 failed
+FAIL  scope (builder_a) — node_modules
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: typecheck, tests, scope (builder_a)
+$ npx vitest run
+Tests  30 failed | 76 passed (106)   (all in tests/: wallet.integration 22, concurrency 3, crash 3, wal-concurrency 2; POST /accounts returns 500 because routes call createAccount with 2 arguments)
+Assumptions / not verified:
+- The typecheck and 30 test failures come from `src/routes/index.ts` (Builder C) and the integration tests in `tests/` (Tester); not touched.
+- The scope failure is the untracked `node_modules` symlink to /Users/anjan/wallet/node_modules created per instructions (the gitignore pattern does not match a symlink); no file outside Builder A's scope was edited.
+- No v2 database was exercised through the HTTP API.
+QA gate: FAIL
+Review: ACCEPTED – coordinator re-check: commits and `git diff --stat feature/auth` match the claims; `npx vitest run src` re-run:  5 files, 68 tests passed. Gate is red only from other roles' files (Builder C routes, Tester tests/); not a fully verified step until those land.
+Approved by: Anjan (approved in chat: "Approve both")
+
+## 2026-12-01 11:50 Builder B – per-account token auth (validation/HTTP layer)
+Branch / Commit: agent/auth-validation / bdabcf5 (errors), 1d2c2ec (auth helpers and tests)
+Claims:
+- `src/errors.ts`: `UnauthorizedError` (401, `unauthorized`) and `ForbiddenError` (403, `forbidden`); `errorMiddleware` sets `WWW-Authenticate: Bearer` for 401 only. Existing mappings untouched.
+- `src/validation/auth.ts`: `generateToken`, `hashToken`, `tokenHashesEqual`, `parseBearerToken`, `requireAuth`, `optionalAuth`, `assertOwner`; `req.auth` typed through a global Express `Request` augmentation in that file.
+- `src/validation/__tests__/auth.test.ts` covers the cases in the task; no import of `src/repository`.
+Files changed (git diff --stat feature/auth):
+```
+ src/errors.ts                         |  11 ++
+ src/validation/__tests__/auth.test.ts | 191 ++++++++++++++++++++++++++++++++++
+ src/validation/auth.ts                |  83 +++++++++++++++
+ 3 files changed, 285 insertions(+)
+```
+Commands run and real output:
+`npm run verify -- --role builder_b --base feature/auth`:
+```
+
+> verify
+> node scripts/verify.mjs --role builder_b --base feature/auth
+
+FAIL  typecheck
+> typecheck
+> tsc --noEmit
+
+src/repository/__tests__/audit.test.ts(12,34): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/audit.test.ts(13,30): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(17,25): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(18,28): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(187,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(188,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(194,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(195,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(196,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(210,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/index.ts(111,3): error TS2741: Property 'getAccountByTokenHash' is missing in type '{ createAccount(name: string | null, createdAt: string): AccountRecord; getAccount(id: number): AccountRecord | undefined; listAccounts(): AccountRecord[]; ... 7 more ...; runInTransaction<T>(fn: () => T): T; }' but required in type 'AccountReadRepository'.
+src/routes/index.ts(51,32): error TS2554: Expected 3 arguments, but got 2.
+PASS  tests — 129 passed (baseline 98)
+PASS  scope (builder_b)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: typecheck
+```
+`npx vitest run src/validation`:
+```
+
+ RUN  v5.1.2 /Users/anjan/wallet-auth-validation
+
+
+ Test Files  3 passed (3)
+      Tests  71 passed (71)
+   Start at  11:48:55
+   Duration  74ms (import 41%, tests 28%, transform 22%, worker 8%)
+
+```
+Assumptions / not verified:
+- Typecheck failures are all in other roles' files (Builder A repository and tests, Builder C `src/routes/index.ts`); none in `src/errors.ts` or `src/validation/`. Not fixed here.
+- Not exercised against the real repository or Express routes; the stub repository only implements `getAccountByTokenHash`.
+- A first verify run failed the scope check on the untracked `node_modules` symlink (`.gitignore` `node_modules/` does not match a symlink); I added `node_modules` to this worktree's `.git/info/exclude` and re-ran. Output above is the second run.
+- Repeated `Authorization` headers: parser rejects a `, `-joined value; whether Node/Express ever delivers one was not tested.
+QA gate: FAIL (typecheck, caused by other roles' files as listed)
+Review: ACCEPTED – coordinator re-check: commits and `git diff --stat feature/auth` match the claims; `npx vitest run src/validation` re-run:  3 files, 71 tests passed. Gate is red only from other roles' files (Builder C routes, Tester tests/); not a fully verified step until those land.
+Approved by: Anjan (approved in chat: "Approve both")
+
+## [2026-12-01] Builder C – auth routes
+Branch / Commit: agent/auth-routes / 6480458 (code); handoff entry committed after it
+Claims:
+- `POST /accounts` generates a token (`generateToken`), stores only `hashToken(token)` via `createAccount(name, createdAt, tokenHash)`, and returns 201 `{account, token}`. The token appears only in that response.
+- `requireAuth` plus `assertOwner` on deposit, `GET /accounts/:id` and `GET /accounts/:id/transfers` (ID validated first, 403 before body/key/404). `POST /transfers`: auth, then body and key validation, then `assertOwner(from)`, then the unchanged service call.
+- `GET /accounts` uses `optionalAuth`; entries are `{id, name}` except the caller's own full entry. `GET /transfers/:transactionId` and `GET /audit` stay open.
+- Only `src/routes/index.ts` changed. Services, transaction order, `applyMovement()` and idempotency are untouched.
+Files changed (git diff --stat feature/auth, code commit):
+ src/routes/index.ts | 32 +++++++++++++++++++++-----------
+ 1 file changed, 21 insertions(+), 11 deletions(-)
+Commands run and real output:
+`npm run verify -- --role builder_c --base feature/auth` (after commit):
+```
+> verify
+> node scripts/verify.mjs --role builder_c --base feature/auth
+PASS  typecheck
+FAIL  tests — 31 failed
+PASS  scope (builder_c)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: tests
+```
+`npx vitest run`: Test Files 5 failed | 6 passed (11); Tests 31 failed | 106 passed (137). Failing files: tests/wallet.integration.test.ts (22), tests/concurrency.integration.test.ts (3), tests/crash.integration.test.ts (3), tests/wal-concurrency.integration.test.ts (2), src/repository/__tests__/audit.test.ts (1, Builder A's file). All fail because they use the old POST /accounts shape (no `token`, body is not `{account, token}`) and send no Authorization header, so they get 401.
+Throwaway supertest smoke (deleted, not committed) on an in-memory DB passed: 401 without token, 400 bad path ID, 403 on another account's path and on a nonexistent ID, deposit 200 and replay with the same token returns the same body, transfer 403 when `from` is not the caller, 201 as owner, GET 403 for non-owner, GET /accounts shows the balance only on the caller's entry, /audit open, token absent from the deposit response.
+Assumptions / not verified:
+- QA gate is red only on tests that predate auth; Tester must update them (and Builder A's `src/repository/__tests__/audit.test.ts`, which calls the deposit route without a token).
+- Token never logged: no logging code exists in routes; not otherwise audited. Token absence from error bodies was not tested.
+- Order of checks for malformed JSON on deposit: the body is parsed by express before auth, so a 400 for malformed/oversized JSON can precede 401. Not changed (app.ts untouched) and not tested.
+- `src/server.ts` and `src/app.ts` needed no changes.
+QA gate: FAIL (tests, expected: old-shape tests)
+Review: ACCEPTED – coordinator re-check: commits and `git diff --stat feature/auth` match; typecheck PASS; full suite re-run: 31 failed | 106 passed (137), as claimed. One failure is in Builder A's `src/repository/__tests__/audit.test.ts` (deposit route now needs a token): assigned back to Builder A. Plan deviation: malformed JSON can return 400 before 401: assigned to Builder C as a follow-up (auth before the body parser).
+Approved by: Anjan (approved in chat: "Approve, move auth first")
+
+## 2026-12-01 Builder A – audit test follow-up (token on deposit)
+Branch / Commit: agent/auth-data / see `git log` (message "Builder A: audit test authenticates its deposit"), after merging feature/auth
+Claims:
+- `src/repository/__tests__/audit.test.ts` creates the recipient with `hashToken(generateToken())` and sends `Authorization: Bearer <token>` on the deposit. Assertions unchanged.
+- `npx vitest run src`: 6 files, 99 tests passed.
+Files changed (git diff --stat HEAD~1, code commit):
+ src/repository/__tests__/audit.test.ts | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+Commands run and real output:
+$ npm run verify -- --role builder_a --base feature/auth
+PASS  typecheck
+FAIL  tests — 30 failed
+PASS  scope (builder_a)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: tests
+$ npx vitest run
+Tests  30 failed | 107 passed (137)   (all in tests/: wallet.integration 22, concurrency 3, crash 3, wal-concurrency 2)
+Assumptions / not verified:
+- The 30 failures are in Tester-owned `tests/` (they do not send tokens); not touched.
+QA gate: FAIL
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (1 file, +4/-2); `npx vitest run src` re-run: 6 files, 99 tests passed.
+Approved by: Anjan (approved in chat: "Approve both")
+
+## [2026-12-01] Builder C – auth before JSON parser
+Branch / Commit: agent/auth-routes / f56d8b2 (code); entry committed after it
+Claims:
+- Removed the global `express.json` from `src/app.ts`. `src/routes/index.ts` now mounts the same parser (10 KB limit, `captureJsonBody`) per route: `POST /accounts` (no auth), and `auth, parseJson` on deposit and transfers. Auth therefore runs before the body is read, so a missing or bad token is a 401 even with a malformed or oversized body. Error mapping, ownership order and services are unchanged.
+Files changed (git diff --stat feature/auth):
+ src/app.ts          |  3 +--
+ src/routes/index.ts | 10 ++++++----
+ 2 files changed, 7 insertions(+), 6 deletions(-)
+Commands run and real output:
+`npm run verify -- --role builder_c --base feature/auth`:
+```
+> verify
+> node scripts/verify.mjs --role builder_c --base feature/auth
+PASS  typecheck
+FAIL  tests — 31 failed
+PASS  scope (builder_c)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: tests
+```
+Tests: 5 files failed | 6 passed; 31 failed | 106 passed (137). Failing files are the same as before: tests/wallet.integration (22), concurrency.integration (3), crash.integration (3), wal-concurrency.integration (2), src/repository/__tests__/audit.test.ts (1); all use the old POST /accounts shape or no token.
+Throwaway supertest smoke (deleted) statuses: deposit no token + malformed JSON 401; bad token + malformed 401; valid token + malformed 400; no token + 20 KB body 401; valid token + 20 KB body 400; POST /accounts malformed 400; transfers no token + malformed 401; transfers valid token + malformed 400; valid token + valid body 200.
+Assumptions / not verified:
+- Oversized body with a valid token returns 400, as the existing error mapping does; not compared against a pre-change run.
+- Requests with no parser mounted (e.g. unauthenticated GETs) are unaffected; the unknown-route 404 no longer parses bodies first, so a malformed body on an unknown route is now 404, not 400. Not tested.
+QA gate: FAIL (tests, expected: old-shape tests)
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (app.ts, routes/index.ts: +7/-6); typecheck PASS; suite on that branch 31 failed | 106 passed. Unknown-route 404 and oversized-with-token status not verified.
+Approved by: Anjan (approved in chat: "Approve both")
+
+## [2026-12-01] Tester – auth tests and adaptation of existing tests
+Branch / Commit: agent/auth-tests / 1ad9095 (tests); entry committed after it
+Claims:
+- `tests/support.ts`: `account()` now reads `{account, token}`, records the token per account ID (cleared in `afterEach`) and returns `{...account, token}`. New `tokenOf(id)` and `bearer(id)`. `deposit()`, `transfer()`, `balance()` and the `listen()` helper send the owner's `Authorization: Bearer` header; `deposit`/`transfer` accept an optional authorization override.
+- `wallet.integration`, `wal-concurrency.integration`: raw requests now carry the owner's token; the WAL race sends the sender's token. `concurrency` and `crash` needed no edit (they use the helpers). No assertion removed, skipped or weakened.
+- One adapted assertion: "rejects self-transfers and unknown accounts" used to expect 404 for a nonexistent SENDER. With auth, a valid token acting for a nonexistent `from` is 403 (plan: 403 before 404), so that line now expects 403 `forbidden` with another account's token. The nonexistent RECIPIENT still expects 404, self-transfer 400, and no writes.
+- New `tests/auth.integration.test.ts` (covers a-k of the assignment): creation shape, 43-char base64url, distinct tokens, DB stores only the SHA-256 hex; token absent from all responses/error bodies/DB rows; 401 (8 header causes x 4 routes, `WWW-Authenticate: Bearer`, same message, no change); 401 beats 400/403; 403 on every route for another account's token and for a nonexistent ID; path/body 400 before 403 ordering; owner success paths and recipient token refused; GET /accounts public/own/401; open routes; idempotency with auth (replay, 409, other token 403, no token 401, deposit-scope reuse); auth before parser (no token + malformed/oversized -> 401, valid token + malformed -> 400, POST /accounts malformed -> 400); v1-schema file refused with unsupported-schema error and file bytes and directory unchanged; audit ok:true.
+- Every test uses an in-memory or temp-file DB; no wallet.db. No src/ change. No implementation bug found.
+Files changed (git diff --stat feature/auth):
+```
+ tests/auth.integration.test.ts            | 489 ++++++++++++++++++++++++++++++
+ tests/support.ts                          |  44 ++-
+ tests/wal-concurrency.integration.test.ts |   6 +-
+ tests/wallet.integration.test.ts          |  20 +-
+ 4 files changed, 538 insertions(+), 21 deletions(-)
+```
+Commands run and real output:
+`npm run verify -- --role tester --base feature/auth`:
+```
+> verify
+> node scripts/verify.mjs --role tester --base feature/auth
+PASS  typecheck
+PASS  tests — 171 passed (baseline 98)
+PASS  scope (tester)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+`npx vitest run` (after verify): Test Files 12 passed (12); Tests 171 passed (171). `logs/test-baseline.txt` was rewritten by verify to the new total and restored with `git checkout -- logs/test-baseline.txt` (still 98 in the branch; the coordinator should set it to 171).
+Assumptions / not verified:
+- A repeated `Authorization` header (a 401 case in plan.md) is not tested: supertest overwrites a repeated `.set()`.
+- The new tests were not mutation-checked against a deliberately broken implementation.
+- `node_modules` is a symlink to /Users/anjan/wallet/node_modules (gitignored).
+QA gate: PASS
+Review: ACCEPTED – coordinator re-check: commits and diff stat match; full suite re-run 12 files, 171 tests passed. Mutation check by the coordinator (changes reverted): owner check disabled -> 9 tests fail; token parser accepting garbage -> 4 tests fail (this corrects the 'not mutation-checked' note above). Existing-test edits read: only Authorization headers added, plus one adapted assertion (valid token acting for a nonexistent sender: 404 -> 403 per plan, 403 before 404), accepted by the user. Not covered: repeated Authorization header; 401-beats-404 on history only tested without a token.
+Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01] UI Builder – adapt web/ to token auth
+Branch / Commit: agent/auth-ui / 84da939
+Claims:
+- web/ now stores tokens from `POST /accounts` in one sessionStorage key (`wallet.tokens`, JSON map id -> token), all access in try/catch (`web/src/tokens.ts`).
+- `api()` takes `auth: <accountId>` and adds `Authorization: Bearer` from storage; deposit, transfer, history and the per-account balance GET use it. Tokens are not in URLs, logs, error messages or toasts.
+- New account: `TokenNotice` shows the token once (read-only input, Copy, Dismiss, "won't be shown again" warning); held only in React state until dismissed.
+- Accounts without a held token: main panel shows exactly "This account's token isn't available in this browser"; no protected calls; sidebar shows name only. Held accounts get balance from `GET /accounts/:id` with their own token (refresh fetches each separately). No browser-side balance maths.
+- Transfer: from = selected account, "to" lists other accounts by name/id; same Idempotency-Key reused on Retry. 401 -> "This browser's token for this account was rejected" and the token is dropped (account then shows "isn't available"); 403 -> "This browser's token isn't allowed to do that".
+Files changed (git diff --stat feature/auth):
+```
+ web/src/App.tsx         | 29 ++++++++++++++++++++++++++---
+ web/src/Deposit.tsx     |  2 +-
+ web/src/History.tsx     |  2 +-
+ web/src/Panel.tsx       |  2 +-
+ web/src/Sidebar.tsx     | 14 ++++++++------
+ web/src/TokenNotice.tsx | 27 +++++++++++++++++++++++++++
+ web/src/Transfer.tsx    |  4 ++--
+ web/src/api.ts          | 10 +++++++++-
+ web/src/styles.css      |  5 +++++
+ web/src/tokens.ts       | 33 +++++++++++++++++++++++++++++++++
+ web/src/types.ts        | 10 ++++++++--
+ web/src/useMutation.ts  | 10 ++++++----
+ 12 files changed, 127 insertions(+), 21 deletions(-)
+```
+Commands run and real output:
+`npm run build` in web/: tsc -b and vite build succeeded (43 modules, built in 279ms).
+Live API on port 3100 with a temp DB (deleted after): create x2 -> 201 `{account, token}`; `GET /accounts` public -> `[{id,name}...]`; with Alice's token -> Alice entry has balance, Bob's stays `{id,name}`; deposit 50000 -> balance 50000; transfer 20000 1->2 -> from_balance 30000, to_balance 20000; `GET /accounts/1` with token -> balance 30000; history -> 2 rows; Bob's token on account 1 -> 403; altered token -> 401; `GET /audit` -> ok true.
+`npm run verify -- --role ui_builder --base feature/auth`:
+```
+> verify
+> node scripts/verify.mjs --role ui_builder --base feature/auth
+PASS  typecheck
+PASS  tests — 171 passed (baseline 171)
+PASS  scope (ui_builder)
+
+QA gate: PASS (per the entry's pasted verify output; the entry itself omitted the QA gate, Review and Approved by lines, added by the coordinator)
+Review: ACCEPTED – coordinator re-check in the in-app browser against a temp DB (not wallet.db): token notice shown once with Copy/Dismiss and absent from URL, page text and localStorage; deposit and transfer through the UI update balances (Dev 500 -> 300, Cara 200); account created elsewhere shows name only and the exact message with no call to its protected routes; tampered stored token -> 401 -> dropped -> message; no horizontal overflow at 375px. Not checked: light mode, Copy button, keyboard/screen reader, transfer 403 message, sessionStorage blocked, Retry with the same key.
+Approved by: Anjan (approved in chat: "Approve both, merge")
+
+## [2026-12-01] Docs – README for per-account token authentication
+Branch / Commit: agent/auth-docs / a1fa900 (README); entry committed after it
+Claims:
+- README.md only. New "Authentication" section: token from `POST /accounts` (`{account, token}`, 43-char base64url, shown once, only SHA-256 stored, no recovery/expiry/rotation, creation not idempotent), `Authorization: Bearer`, route/token table, 401 (`WWW-Authenticate: Bearer`) vs 403, order of checks (auth before JSON parsing, 403 before 404), `GET /accounts` public vs own entry, and that `GET /transfers/:reference` and `GET /audit` stay open for the local demo (reference reveals sender, recipient, amount).
+- "Try the API" rewritten to capture each token from `POST /accounts` and send the bearer header on deposit, transfer, and reads; idempotency retry kept; added 401, 403, and public-list examples.
+- Schema version 2 and refusal of pre-auth databases documented; test count updated to 171 in 12 files; "no authentication" statements replaced in "Managing risk" and "Known limitations" with the remaining risks (open audit/lookup, sessionStorage and plain HTTP, no rate limit/lockout/rotation/revocation, lost token, trusted deposits, unsafe for autonomous agents holding tokens).
+- "Running the UI" describes sessionStorage tokens, show-once, and the "This account's token isn't available in this browser" message, as specified.
+Files changed (git diff --stat feature/auth):
+```
+ README.md | 72 ++++++++++++++++++++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 58 insertions(+), 14 deletions(-)
+```
+Commands run and real output:
+Fresh temp DB, `WALLET_DB=<mktemp>/w.db PORT=3101 npx tsx src/server.ts`; both README code blocks were extracted from README.md and run unmodified (`bash -e`), bearer tokens masked here only:
+```
+{"id":1,"balance":50000,"transaction_id":"TXN-01M8R532X30ACMVB162H576SDP"}
+{"from_balance":30000,"to_balance":20000,"transaction_id":"TXN-01M8R532XVQNBWQ4TAR4ZSDDWN"}
+{"from_balance":30000,"to_balance":20000,"transaction_id":"TXN-01M8R532XVQNBWQ4TAR4ZSDDWN"}
+{"id":1,"name":"Alice","balance":30000,"created_at":"2026-12-01T06:36:20.153Z"}
+[{"transaction_id":"TXN-01M8R532XVQNBWQ4TAR4ZSDDWN","created_at":"2026-12-01T06:36:20.283Z","type":"TRANSFER","from":1,"to":2,"amount":20000,"direction":"received"}]
+{"transaction_id":"TXN-01M8R532XVQNBWQ4TAR4ZSDDWN","type":"TRANSFER","from_id":1,"to_id":2,"amount_paise":20000,"created_at":"2026-12-01T06:36:20.283Z"}
+{"total_balance_paise":"50000","total_deposited_paise":"50000","transfer_ledger_sum_paise":"0","transfer_ledger_mismatch_count":0,"account_balance_mismatch_count":0,"negative_balance_count":0,"ok":true}
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer
+{"error":"unauthorized","message":"Valid bearer token required"}
+HTTP/1.1 403 Forbidden
+{"error":"forbidden","message":"Token does not grant access to this account"}
+[{"id":1,"name":"Alice"},{"id":2,"name":"Bob"}]
+```
+(Output lines are concatenated without newlines by curl; headers trimmed to the relevant ones.) Server killed by PID and temp dir deleted.
+`npm run verify -- --role docs --base feature/auth`:
+```
+> verify
+> node scripts/verify.mjs --role docs --base feature/auth
+
+PASS  typecheck
+PASS  tests — 171 passed (baseline 171)
+PASS  scope (docs)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+Assumptions / not verified:
+- No real browser: nothing rendered. Not checked visually: token notice layout, copy button, dark mode, 375px overflow, focus order, aria-live announcements, sidebar without balances, the "isn't available" card.
+- sessionStorage behaviour, the 401 drop-and-refresh path and the Retry key reuse were not exercised in a browser (code paths only; curl used the same request shapes).
+- The new token sits in a read-only input value while the notice is open, so it is in the DOM; it is not page text or in any log/URL.
+- web/node_modules and node_modules are symlinks to /Users/anjan/wallet (gitignored).
+
+`logs/test-baseline.txt` already 171; unchanged.
+Assumptions / not verified:
+- The UI description (sessionStorage, show-once, "This account's token isn't available in this browser") follows the spec only; not verified against the built UI, which is changing in parallel. `cd web && npm run dev` was not run.
+- Startup refusal of a pre-auth database is documented from plan.md and the tester's passing test; not run by hand against a real old `wallet.db`.
+- AGENTS.md still says authentication is out of scope; not edited (not assigned). It needs a separate assignment.
+- The 401-before-JSON-parsing and 403-before-404 order statements come from plan.md and the passing auth tests, not from hand-run curl.
+- "256-bit token size" guessing remark is arithmetic from 32 random bytes, not tested.
+QA gate: PASS
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (README.md +58/-14 plus the log entry); Authentication section read against plan.md and contracts.ts and matches; curl results are the Docs agent's, not re-run by the coordinator. AGENTS.md left unchanged (still says authentication is out of scope; not assigned).
+Approved by: Anjan (approved in chat: "Approve both, merge")

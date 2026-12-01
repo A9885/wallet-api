@@ -23,7 +23,7 @@ export default function Panel({ account, accounts, version, onDone }: Props) {
         <span className="tile-icon lg"><Icon name="wallet" size={34} /></span>
         <div className="hero-info">
           <h2>{labelOf(account)}'s Wallet</h2>
-          <p className="big">{formatRupees(account.balance)}</p>
+          <p className="big">{account.balance === undefined ? '—' : formatRupees(account.balance)}</p>
         </div>
         <div className="quick">
           <button type="button" className="q-tile primary" onClick={() => goTo('#deposit-card', '#dep-amount')}>

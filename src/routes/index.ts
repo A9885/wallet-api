@@ -1,8 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Router, type Request } from 'express';
-import type { AccountReadRepository, AccountRecord, AccountResponse, AccountTransferResponse, AppOptions, AuditResponse, TransactionResponse } from '../contracts.ts';
+import express, { Router, type Request } from 'express';
+import type { AccountReadRepository, AccountRecord, AccountResponse, AccountTransferResponse, AppOptions, AuditResponse, CreateAccountResponse, ListAccountsResponse, TransactionResponse } from '../contracts.ts';
 import { NotFoundError, UnsupportedMediaTypeError } from '../errors.ts';
 import { createWalletService } from '../services/wallet.ts';
+import { assertOwner, generateToken, hashToken, optionalAuth, requireAuth } from '../validation/auth.ts';
 import {
   validateAccountId,
   validateCreateAccountBody,
@@ -44,33 +45,42 @@ function accountResponse({ id, name, balance_paise, created_at }: AccountRecord)
 export function createRoutes(repository: AccountReadRepository, options?: AppOptions): Router {
   const router = Router();
   const wallet = createWalletService(repository, options);
+  const auth = requireAuth(repository);
+  // Parsed per route, after auth, so a bad token is a 401 even with a malformed body.
+  const parseJson = express.json({ limit: '10kb', verify: captureJsonBody });
 
-  router.post('/accounts', (request, response) => {
+  router.post('/accounts', parseJson, (request, response) => {
     jsonBody(request);
     const { name } = validateCreateAccountBody(request.body);
-    const account = repository.createAccount(name ?? null, new Date().toISOString());
-    response.status(201).json(accountResponse(account));
+    const token = generateToken();
+    const account = repository.createAccount(name ?? null, new Date().toISOString(), hashToken(token));
+    response.status(201).json({ account: accountResponse(account), token } satisfies CreateAccountResponse);
   });
 
-  router.post('/accounts/:id/deposit', (request, response) => {
+  router.post('/accounts/:id/deposit', auth, parseJson, (request, response) => {
     const id = validateAccountId(request.params.id);
+    assertOwner(request.auth, id);
     const body = validateDepositBody(request.body, jsonBody(request));
     const result = wallet.deposit(id, body.amount, idempotencyKey(request), body);
     response.status(result.status).json(result.body);
   });
 
-  router.post('/transfers', (request, response) => {
+  router.post('/transfers', auth, parseJson, (request, response) => {
     const body = validateTransferBody(request.body, jsonBody(request));
-    const result = wallet.transfer(body.from, body.to, body.amount, idempotencyKey(request), body);
+    const key = idempotencyKey(request);
+    assertOwner(request.auth, body.from);
+    const result = wallet.transfer(body.from, body.to, body.amount, key, body);
     response.status(result.status).json(result.body);
   });
 
-  router.get('/accounts', (_request, response) => {
-    response.json(repository.listAccounts().map(accountResponse));
+  router.get('/accounts', optionalAuth(repository), (request, response) => {
+    const ownId = request.auth?.account_id;
+    response.json(repository.listAccounts().map(a => a.id === ownId ? accountResponse(a) : { id: a.id, name: a.name }) satisfies ListAccountsResponse);
   });
 
-  router.get('/accounts/:id/transfers', (request, response) => {
+  router.get('/accounts/:id/transfers', auth, (request, response) => {
     const id = validateAccountId(request.params.id);
+    assertOwner(request.auth, id);
     if (repository.getAccount(id) === undefined) {
       throw new NotFoundError('Account not found');
     }
@@ -82,8 +92,10 @@ export function createRoutes(repository: AccountReadRepository, options?: AppOpt
     }));
   });
 
-  router.get('/accounts/:id', (request, response) => {
-    const account = repository.getAccount(validateAccountId(request.params.id));
+  router.get('/accounts/:id', auth, (request, response) => {
+    const id = validateAccountId(request.params.id);
+    assertOwner(request.auth, id);
+    const account = repository.getAccount(id);
     if (account === undefined) {
       throw new NotFoundError('Account not found');
     }

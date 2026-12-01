@@ -2,8 +2,14 @@
 export interface Account {
   id: number;
   name: string | null;
-  balance: number;
-  created_at: string;
+  /** Present only for accounts whose token this browser holds. */
+  balance?: number;
+  created_at?: string;
+}
+
+export interface CreatedAccount {
+  account: Account;
+  token: string;
 }
 
 export interface Audit {

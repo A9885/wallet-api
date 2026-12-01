@@ -26,6 +26,16 @@ export class ConflictError extends WalletError {
   readonly code = 'idempotency_conflict';
 }
 
+export class UnauthorizedError extends WalletError {
+  readonly status = 401;
+  readonly code = 'unauthorized';
+}
+
+export class ForbiddenError extends WalletError {
+  readonly status = 403;
+  readonly code = 'forbidden';
+}
+
 export class InsufficientFundsError extends WalletError {
   readonly status = 422;
   readonly code = 'insufficient_funds';
@@ -81,5 +91,6 @@ export function errorMiddleware(error: unknown, _req: Request, res: Response, ne
   }
 
   const [status, body] = describeError(error);
+  if (error instanceof UnauthorizedError) res.set('WWW-Authenticate', 'Bearer');
   res.status(status).json(body);
 }

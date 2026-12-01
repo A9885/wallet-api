@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { TransactionResponse, TransferResponse } from '../src/contracts.ts';
 import {
-  account, balance, createWallet, deposit, expectError, key, snapshot, transfer, TRANSFER_CREATED,
+  account, balance, bearer, createWallet, deposit, expectError, key, snapshot, transfer, TRANSFER_CREATED,
 } from './support.ts';
 
 const MAX_BALANCE: typeof import('../src/contracts.ts').MAX_BALANCE = 1_000_000_000;
@@ -53,9 +53,9 @@ describe('request validation', () => {
       const before = snapshot(db);
 
       const depositError = await api.post(`/accounts/${a.id}/deposit`)
-        .set('Idempotency-Key', key()).type('json').send(`{"amount":${amount}}`).expect(400);
+        .set('Authorization', bearer(a.id)).set('Idempotency-Key', key()).type('json').send(`{"amount":${amount}}`).expect(400);
       const transferError = await api.post('/transfers')
-        .set('Idempotency-Key', key()).type('json')
+        .set('Authorization', bearer(a.id)).set('Idempotency-Key', key()).type('json')
         .send(`{"from":${a.id},"to":${b.id},"amount":${amount}}`).expect(400);
       expectError(depositError.body, 'validation_error');
       expectError(transferError.body, 'validation_error');
@@ -71,7 +71,8 @@ describe('request validation', () => {
 
     expectError((await transfer(api, { from: a.id, to: a.id, amount: 1 }).expect(400)).body, 'validation_error');
     expectError((await transfer(api, { from: a.id, to: missing, amount: 1 }).expect(404)).body, 'not_found');
-    expectError((await transfer(api, { from: missing, to: a.id, amount: 1 }).expect(404)).body, 'not_found');
+    // With auth, a valid token acting for a nonexistent sender is 403, not 404 (plan: 403 before 404).
+    expectError((await transfer(api, { from: missing, to: a.id, amount: 1 }, key(), bearer(a.id)).expect(403)).body, 'forbidden');
     expect(snapshot(db)).toEqual(before);
   });
 
@@ -88,6 +89,7 @@ describe('request validation', () => {
         api.post('/transfers').send({ from: a.id, to: b.id, amount: 1 }),
       ];
       for (const request of requests) {
+        request.set('Authorization', bearer(a.id));
         if (idempotencyKey !== undefined) request.set('Idempotency-Key', idempotencyKey);
         expectError((await request.expect(400)).body, 'validation_error');
       }
@@ -100,11 +102,11 @@ describe('request validation', () => {
     const a = await account(api);
     const path = `/accounts/${a.id}/deposit`;
     const before = snapshot(db);
-    const bad = await api.post(path).set('Idempotency-Key', key()).type('json').send('{"amount":').expect(400);
+    const bad = await api.post(path).set('Authorization', bearer(a.id)).set('Idempotency-Key', key()).type('json').send('{"amount":').expect(400);
     expectError(bad.body, 'validation_error');
 
     // The padded request would be valid JSON with a valid amount if the parser limit were ignored.
-    const oversized = await api.post(path).set('Idempotency-Key', key()).type('json')
+    const oversized = await api.post(path).set('Authorization', bearer(a.id)).set('Idempotency-Key', key()).type('json')
       .send(`{"amount":1${' '.repeat(11_000)}}`).expect(400);
     expectError(oversized.body, 'payload_too_large');
     expect(snapshot(db)).toEqual(before);
@@ -122,7 +124,8 @@ describe('request validation', () => {
     expect(await balance(api, b.id)).toBe(MAX_BALANCE);
     const before = snapshot(db);
 
-    const depositError = await api.post(`/accounts/${b.id}/deposit`).set('Idempotency-Key', key())
+    const depositError = await api.post(`/accounts/${b.id}/deposit`)
+      .set('Authorization', bearer(b.id)).set('Idempotency-Key', key())
       .send({ amount: 1 }).expect(422);
     expectError(depositError.body, 'balance_limit');
     const creditError = await transfer(api, { from: a.id, to: b.id, amount: 1 }).expect(422);
@@ -174,7 +177,8 @@ describe('idempotency and transaction references', () => {
     await transfer(api, { from: a.id, to: b.id, amount: 200 }, transferKey).expect(TRANSFER_CREATED);
     const before = snapshot(db);
 
-    const depositConflict = await api.post(`/accounts/${a.id}/deposit`).set('Idempotency-Key', depositKey)
+    const depositConflict = await api.post(`/accounts/${a.id}/deposit`)
+      .set('Authorization', bearer(a.id)).set('Idempotency-Key', depositKey)
       .send({ amount: 501 }).expect(409);
     const transferConflict = await transfer(api, { from: a.id, to: b.id, amount: 201 }, transferKey).expect(409);
     expectError(depositConflict.body, 'idempotency_conflict');
