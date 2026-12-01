@@ -9,8 +9,8 @@ it('reports a misdirected deposit even when balances and ledger totals reconcile
   try {
     const repository = createRepository(db);
     const createdAt = '2026-01-01T00:00:00.000Z';
-    const recipient = repository.createAccount('Recipient', createdAt);
-    const other = repository.createAccount('Other', createdAt);
+    const recipient = repository.createAccount('Recipient', createdAt, 'a'.repeat(64));
+    const other = repository.createAccount('Other', createdAt, 'b'.repeat(64));
     const api = request(createApp(db));
     const deposit = await api.post(`/accounts/${recipient.id}/deposit`)
       .set('Idempotency-Key', 'test-deposit-key').send({ amount: 100 }).expect(200);
