@@ -1,3 +1,4 @@
+import { LibsqlBatchError, LibsqlError } from '@libsql/client';
 import type { Request, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -81,5 +82,88 @@ describe('wallet error middleware', () => {
     expect(result.next).toHaveBeenCalledExactlyOnceWith(error);
     expect(result.status).not.toHaveBeenCalled();
     expect(result.json).not.toHaveBeenCalled();
+  });
+});
+
+describe('hosted database error mapping', () => {
+  const GENERIC = { error: 'database_busy', message: 'Database is busy. Try again later.' };
+  const SECRET = 'libsql://wallet-prod.turso.io authToken=eyJSECRETTOKEN SELECT balance_paise FROM accounts';
+
+  it.each([
+    'SQLITE_BUSY',
+    'SQLITE_BUSY_SNAPSHOT',
+    'SQLITE_LOCKED',
+    'SQLITE_INTERRUPT',
+    'HRANA_WEBSOCKET_ERROR',
+    'HRANA_CLOSED_ERROR',
+    'SERVER_ERROR',
+    'CLIENT_CLOSED',
+    'TRANSACTION_CLOSED',
+  ])('maps LibsqlError %s to a generic 503 without leaking the cause', (code) => {
+    const result = captureError(new LibsqlError(SECRET, code, undefined, undefined, new Error(SECRET)));
+    expect(result.status).toHaveBeenCalledExactlyOnceWith(503);
+    expect(result.json).toHaveBeenCalledExactlyOnceWith(GENERIC);
+    const body = JSON.stringify(result.json.mock.calls[0]);
+    for (const leak of ['turso', 'eyJ', 'SELECT', 'libsql']) expect(body).not.toContain(leak);
+  });
+
+  it('maps a LibsqlBatchError with a busy code to 503', () => {
+    const result = captureError(new LibsqlBatchError(SECRET, 1, 'SQLITE_BUSY'));
+    expect(result.status).toHaveBeenCalledExactlyOnceWith(503);
+    expect(result.json).toHaveBeenCalledExactlyOnceWith(GENERIC);
+  });
+
+  it.each([
+    ['fetch failure', new TypeError('fetch failed', { cause: new Error('ECONNRESET') })],
+    ['abort', new DOMException('aborted', 'AbortError')],
+    ['timeout', new DOMException('timed out', 'TimeoutError')],
+  ])('maps a transport %s to 503', (_name, error) => {
+    const result = captureError(error);
+    expect(result.status).toHaveBeenCalledExactlyOnceWith(503);
+    expect(result.json).toHaveBeenCalledExactlyOnceWith(GENERIC);
+  });
+
+  it.each([
+    'SQLITE_ERROR',
+    'SQLITE_CONSTRAINT',
+    'SQLITE_CORRUPT',
+    'SQLITE_IOERR',
+    'URL_INVALID',
+    'HRANA_PROTO_ERROR',
+    'PROTOCOL_VERSION_ERROR',
+    'INTERNAL_ERROR',
+    'UNKNOWN',
+  ])('keeps LibsqlError %s as a generic 500 with no leakage', (code) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const result = captureError(new LibsqlError(SECRET, code));
+      expect(result.status).toHaveBeenCalledExactlyOnceWith(500);
+      expect(result.json).toHaveBeenCalledExactlyOnceWith({ error: 'internal_error', message: 'Internal server error' });
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('keeps an unrelated TypeError and a plain Error generic 500', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const error of [new TypeError('x is not a function'), new Error(SECRET)]) {
+        const result = captureError(error);
+        expect(result.status).toHaveBeenCalledExactlyOnceWith(500);
+        expect(JSON.stringify(result.json.mock.calls[0])).not.toContain('turso');
+      }
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it('does not handle IdempotencyRaceError (the service re-runs it); it would surface as a generic 500', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const result = captureError(new Error('IdempotencyRaceError'));
+      expect(result.status).toHaveBeenCalledExactlyOnceWith(500);
+    } finally {
+      log.mockRestore();
+    }
   });
 });
