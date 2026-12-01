@@ -49,42 +49,42 @@ export function createRoutes(repository: AccountReadRepository, options?: AppOpt
   // Parsed per route, after auth, so a bad token is a 401 even with a malformed body.
   const parseJson = express.json({ limit: '10kb', verify: captureJsonBody });
 
-  router.post('/accounts', parseJson, (request, response) => {
+  router.post('/accounts', parseJson, async (request, response) => {
     jsonBody(request);
     const { name } = validateCreateAccountBody(request.body);
     const token = generateToken();
-    const account = repository.createAccount(name ?? null, new Date().toISOString(), hashToken(token));
+    const account = await repository.createAccount(name ?? null, new Date().toISOString(), hashToken(token));
     response.status(201).json({ account: accountResponse(account), token } satisfies CreateAccountResponse);
   });
 
-  router.post('/accounts/:id/deposit', auth, parseJson, (request, response) => {
+  router.post('/accounts/:id/deposit', auth, parseJson, async (request, response) => {
     const id = validateAccountId(request.params.id);
     assertOwner(request.auth, id);
     const body = validateDepositBody(request.body, jsonBody(request));
-    const result = wallet.deposit(id, body.amount, idempotencyKey(request), body);
+    const result = await wallet.deposit(id, body.amount, idempotencyKey(request), body);
     response.status(result.status).json(result.body);
   });
 
-  router.post('/transfers', auth, parseJson, (request, response) => {
+  router.post('/transfers', auth, parseJson, async (request, response) => {
     const body = validateTransferBody(request.body, jsonBody(request));
     const key = idempotencyKey(request);
     assertOwner(request.auth, body.from);
-    const result = wallet.transfer(body.from, body.to, body.amount, key, body);
+    const result = await wallet.transfer(body.from, body.to, body.amount, key, body);
     response.status(result.status).json(result.body);
   });
 
-  router.get('/accounts', optionalAuth(repository), (request, response) => {
+  router.get('/accounts', optionalAuth(repository), async (request, response) => {
     const ownId = request.auth?.account_id;
-    response.json(repository.listAccounts().map(a => a.id === ownId ? accountResponse(a) : { id: a.id, name: a.name }) satisfies ListAccountsResponse);
+    response.json((await repository.listAccounts()).map(a => a.id === ownId ? accountResponse(a) : { id: a.id, name: a.name }) satisfies ListAccountsResponse);
   });
 
-  router.get('/accounts/:id/transfers', auth, (request, response) => {
+  router.get('/accounts/:id/transfers', auth, async (request, response) => {
     const id = validateAccountId(request.params.id);
     assertOwner(request.auth, id);
-    if (repository.getAccount(id) === undefined) {
+    if (await repository.getAccount(id) === undefined) {
       throw new NotFoundError('Account not found');
     }
-    response.json(repository.listAccountTransactions(id).map((t): AccountTransferResponse => {
+    response.json((await repository.listAccountTransactions(id)).map((t): AccountTransferResponse => {
       const { transaction_id, created_at, to_id: to, amount_paise: amount } = t;
       return t.type === 'DEPOSIT'
         ? { transaction_id, created_at, type: 'DEPOSIT', from: null, to, amount, direction: 'deposit' }
@@ -92,18 +92,18 @@ export function createRoutes(repository: AccountReadRepository, options?: AppOpt
     }));
   });
 
-  router.get('/accounts/:id', auth, (request, response) => {
+  router.get('/accounts/:id', auth, async (request, response) => {
     const id = validateAccountId(request.params.id);
     assertOwner(request.auth, id);
-    const account = repository.getAccount(id);
+    const account = await repository.getAccount(id);
     if (account === undefined) {
       throw new NotFoundError('Account not found');
     }
     response.json(accountResponse(account));
   });
 
-  router.get('/transfers/:transactionId', (request, response) => {
-    const record = repository.getTransfer(validateTransactionId(request.params.transactionId));
+  router.get('/transfers/:transactionId', async (request, response) => {
+    const record = await repository.getTransfer(validateTransactionId(request.params.transactionId));
     if (record === undefined) {
       throw new NotFoundError('Transaction not found');
     }
@@ -111,8 +111,8 @@ export function createRoutes(repository: AccountReadRepository, options?: AppOpt
     response.json(transaction satisfies TransactionResponse);
   });
 
-  router.get('/audit', (_request, response) => {
-    const snapshot = repository.auditSnapshot();
+  router.get('/audit', async (_request, response) => {
+    const snapshot = await repository.auditSnapshot();
     const audit: AuditResponse = {
       ...snapshot,
       ok: snapshot.total_balance_paise === snapshot.total_deposited_paise

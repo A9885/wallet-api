@@ -1,4 +1,4 @@
-import type { Database } from 'better-sqlite3';
+import type { Client } from '@libsql/client';
 import type { Express, RequestHandler } from 'express';
 
 export declare const MAX_AMOUNT: 100_000_000;
@@ -180,31 +180,112 @@ export interface IdempotencyRecord {
   created_at: UtcTimestamp;
 }
 
+/** Thrown by TxRepository.saveIdempotency when (key, endpoint) already exists, i.e. a concurrent request committed first. The transaction is rolled back; the service re-runs the whole operation once and then replays. */
+export declare class IdempotencyRaceError extends Error {}
+
+/**
+ * Operations bound to ONE open write transaction (BEGIN IMMEDIATE). Valid only inside the callback
+ * passed to Repository.transaction; after commit or rollback every method rejects.
+ * Order inside the callback is the approved order: findIdempotency, getAccount (all required accounts),
+ * server reference, insertTransfer, applyMovement (debit when required), test hook, applyMovement (credit),
+ * getAccount (response balances), saveIdempotency.
+ */
+export interface TxRepository {
+  getAccount(id: AccountId): Promise<AccountRecord | undefined>;
+  /**
+   * Must follow insertTransfer. Conditional UPDATE of the balance (debit needs balance >= amount, credit needs
+   * balance <= MAX_BALANCE - amount), then exactly one ledger insert using created_at from the transfer row.
+   * Resolves false on a zero-row update (nothing written). Resolves true after the ledger insert.
+   * Rejects if the ledger insert does not write exactly one row.
+   */
+  applyMovement(accountId: AccountId, deltaPaise: number, transactionId: TransactionId): Promise<boolean>;
+  insertTransfer(transfer: TransactionResponse): Promise<void>;
+  findIdempotency(key: string, endpoint: IdempotencyEndpoint): Promise<IdempotencyRecord | undefined>;
+  /** Rejects with IdempotencyRaceError on a primary key conflict. */
+  saveIdempotency(record: IdempotencyRecord): Promise<void>;
+}
+
+/** Everything outside a money transaction. Each call is one statement (or one read snapshot). */
 export interface Repository {
-  createAccount(name: string | null, createdAt: UtcTimestamp, tokenHash: string): AccountRecord;
-  getAccount(id: AccountId): AccountRecord | undefined;
-  /** Looks up the owner of a token by the hash's unique index. Returns undefined when no account has it. */
-  getAccountByTokenHash(tokenHash: string): AccountRecord | undefined;
-  /** After insertTransfer, returns false on a zero-row update or true after one ledger insert. Throws on ledger failure. */
-  applyMovement(accountId: AccountId, deltaPaise: number, transactionId: TransactionId): boolean;
-  insertTransfer(transfer: TransactionResponse): void;
-  getTransfer(transactionId: TransactionId): TransferRecord | undefined;
-  findIdempotency(key: string, endpoint: IdempotencyEndpoint): IdempotencyRecord | undefined;
-  saveIdempotency(record: IdempotencyRecord): void;
-  auditSnapshot(): AuditSnapshot;
-  /** Runs one immediate transaction. The synchronous callback returns the result or throws to roll back every write. */
-  runInTransaction<T>(fn: () => T): T;
+  createAccount(name: string | null, createdAt: UtcTimestamp, tokenHash: string): Promise<AccountRecord>;
+  getAccount(id: AccountId): Promise<AccountRecord | undefined>;
+  /** Looks up the owner of a token by the hash's unique index. Resolves undefined when no account has it. */
+  getAccountByTokenHash(tokenHash: string): Promise<AccountRecord | undefined>;
+  getTransfer(transactionId: TransactionId): Promise<TransferRecord | undefined>;
+  /** All fields from one snapshot (a single read batch or one statement). Sums are selected as TEXT, never converted to a JS number. */
+  auditSnapshot(): Promise<AuditSnapshot>;
+  /**
+   * Runs `fn` in one write transaction. Resolves with fn's result after COMMIT. Any rejection from fn, or a failed
+   * COMMIT, rolls back every write and rejects. The transaction is always closed (finally).
+   * `fn` may await ONLY the tx methods and the awaitable test hook: no network, timers, or other I/O, and no
+   * Repository (non-tx) calls, which would run outside the transaction.
+   * Only opening the transaction (BEGIN) is retried on SQLITE_BUSY (at most 3 attempts, jittered); `fn` is never re-run here.
+   * If COMMIT's outcome is unknown (connection lost), the call rejects; a retry with the same key is safe.
+   */
+  transaction<T>(fn: (tx: TxRepository) => Promise<T>): Promise<T>;
 }
 
 export interface AccountReadRepository extends Repository {
   /** Lists all accounts in ascending account ID order. */
-  listAccounts(): AccountRecord[];
+  listAccounts(): Promise<AccountRecord[]>;
   /** Lists committed deposits and transfers that involve the account, newest first, with descending row ID as a tie-breaker. */
-  listAccountTransactions(id: AccountId): TransferRecord[];
+  listAccountTransactions(id: AccountId): Promise<TransferRecord[]>;
 }
 
-export declare function openDatabase(path: string): Database;
-export declare function createRepository(db: Database): Repository;
+/** The one database handle type: a @libsql/client Client (remote libsql:// over HTTP, or a local file: URL). */
+export type WalletDb = Client;
+
+/**
+ * url: `libsql://...`/`https://...` (remote, needs authToken) or `file:<path>` (local). `:memory:` is accepted
+ * but is NOT safe with transaction() on the node driver (see plan.md); tests use temp files.
+ * Never log or serialize this object: authToken is a secret.
+ */
+export interface DbConfig {
+  url: string;
+  authToken?: string;
+}
+
+/**
+ * Reads TURSO_DATABASE_URL and TURSO_AUTH_TOKEN, else WALLET_DB (a path becomes `file:<path>`; `file:` URLs and
+ * `:memory:` pass through), else `file:wallet.db`.
+ * Throws (message never contains a secret) if: both TURSO_DATABASE_URL and WALLET_DB are set; a remote URL has no
+ * TURSO_AUTH_TOKEN; VERCEL is set and TURSO_DATABASE_URL is not. There is no /tmp fallback.
+ */
+export declare function dbConfigFromEnv(env: Readonly<Record<string, string | undefined>>): DbConfig;
+
+/** Thrown by verifySchema/openDatabase. reason 'uninitialised': no application tables (run `npm run db:init`). 'unsupported': any other mismatch. */
+export declare class SchemaError extends Error {
+  readonly reason: 'uninitialised' | 'unsupported';
+}
+
+/**
+ * Creates the client (the web build for remote URLs, the node build for file: URLs), verifies the schema
+ * WITHOUT writing, then prunes idempotency keys older than 24 hours.
+ * With options.initialize true and an EMPTY database, runs initializeSchema first. initialize is honoured only for
+ * file: URLs; a remote database is never initialised at request or start time.
+ * Rejects with SchemaError (no writes made) on an uninitialised or unsupported schema.
+ */
+export declare function openDatabase(config: DbConfig, options?: { initialize?: boolean }): Promise<WalletDb>;
+
+/**
+ * Read-only check: schema_meta has the single row (id 1, version SCHEMA_VERSION 3), every application table, index
+ * and CHECK matches the expected DDL (whitespace-normalised comparison of sqlite_schema), no extra objects,
+ * and PRAGMA foreign_keys reports 1 on file: URLs. Rejects with SchemaError otherwise.
+ */
+export declare function verifySchema(db: WalletDb): Promise<void>;
+
+/**
+ * The only schema writer, used by `npm run db:init` and by openDatabase({initialize}). Verifies the database is empty
+ * (or already exactly the expected schema, which makes it a no-op), then creates every table plus schema_meta in one
+ * write batch with CREATE TABLE IF NOT EXISTS and INSERT OR IGNORE, so concurrent runs are safe. Calls verifySchema after.
+ * Rejects with SchemaError (writing nothing) on any other existing schema.
+ */
+export declare function initializeSchema(db: WalletDb): Promise<void>;
+
+/** Deletes idempotency keys strictly older than 24 hours before `now`. Resolves with the number deleted. Leaves transfers and ledger intact. */
+export declare function pruneIdempotency(db: WalletDb, now?: Date): Promise<number>;
+
+export declare function createRepository(db: WalletDb): AccountReadRepository;
 
 /** The account a request was authenticated as. Set on the request by the auth middleware. */
 export interface AuthContext {
@@ -223,7 +304,7 @@ export declare function tokenHashesEqual(a: string, b: string): boolean;
  * or a token that is not exactly 43 base64url characters.
  */
 export declare function parseBearerToken(header: string | undefined): AccountToken | null;
-/** 401 unless a valid token is presented. Confirms the stored hash with tokenHashesEqual, then sets request.auth. */
+/** Async middleware (a rejection reaches the error middleware). 401 unless a valid token is presented: awaits getAccountByTokenHash, confirms the stored hash with tokenHashesEqual, then sets request.auth. Runs before the body parser. */
 export declare function requireAuth(repository: Repository): RequestHandler;
 /** No header: continue unauthenticated. Header present: behaves like requireAuth, so a bad token is a 401. */
 export declare function optionalAuth(repository: Repository): RequestHandler;
@@ -243,14 +324,25 @@ export interface CrashSimulationEvent {
 }
 
 /**
- * Synchronous and available only through test app construction. The transfer's
- * after-first-movement hook runs after the debit and before the credit.
+ * Test-only, available only through test app construction, and awaited at its phase. It may be async, but inside the
+ * transaction it must not do anything except throw, resolve, or touch the same database through its own connection.
+ * The transfer's after-first-movement hook runs after the debit and before the credit.
  * before-deposit-credit runs after insertTransfer and before the deposit credit.
+ * after-commit-before-response runs after COMMIT.
  */
-export type CrashSimulationHook = (event: Readonly<CrashSimulationEvent>) => undefined;
+export type CrashSimulationHook = (event: Readonly<CrashSimulationEvent>) => void | Promise<void>;
 
 export interface AppOptions {
   crashSimulationHook?: CrashSimulationHook;
 }
 
-export declare function createApp(db: Database, options?: AppOptions): Express;
+/** Synchronous and independent of the listener; `db` is already opened and verified. */
+export declare function createApp(db: WalletDb, options?: AppOptions): Express;
+
+/**
+ * The Vercel entry. Returns an Express app that, on the first request, calls `open()` once (memoised promise),
+ * then delegates to createApp(db). A rejected open() is NOT cached, so the next request retries; the failing
+ * request gets a generic 503 `database_busy`-shaped error body and nothing about the cause. No module-level
+ * transaction or connection state is held beyond the client object.
+ */
+export declare function createLazyApp(open: () => Promise<WalletDb>, options?: AppOptions): Express;

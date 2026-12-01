@@ -1,10 +1,11 @@
-import { createApp } from './app.ts';
-import { openDb } from './db.ts';
+import { createApp, createLazyApp } from './app.ts';
+import { dbConfigFromEnv, openDatabase } from './db.ts';
 
-// Vercel: default-export the app, no listener. The filesystem there is ephemeral and
-// per-instance, so this deployment is demo-only (data resets and can differ between instances).
-// ponytail: SQLite in /tmp is the ceiling; a hosted DB is the upgrade path for real use.
-const app = process.env.VERCEL ? createApp(openDb(process.env.WALLET_DB ?? '/tmp/wallet.db')) : undefined;
+// Vercel: default-export a lazy app, no listener. The remote schema is never initialised here
+// (`npm run db:init` does that); an uninitialised or unsupported one is refused with a 503.
+const app = process.env.VERCEL
+  ? createLazyApp(() => openDatabase(dbConfigFromEnv(process.env)))
+  : undefined;
 export default app;
 
 if (!app) {
@@ -14,7 +15,7 @@ if (!app) {
     throw new Error('PORT must be an integer between 0 and 65535');
   }
 
-  const db = openDb(process.env.WALLET_DB);
+  const db = await openDatabase(dbConfigFromEnv(process.env), { initialize: true });
   const server = createApp(db).listen(port, '127.0.0.1', error => {
     if (error) {
       db.close();
@@ -29,6 +30,6 @@ if (!app) {
     }
   });
   server.on('close', () => {
-    if (db.open) db.close();
+    db.close();
   });
 }

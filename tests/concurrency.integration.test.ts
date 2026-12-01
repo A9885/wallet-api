@@ -77,7 +77,7 @@ describe('concurrent transfers over real HTTP', () => {
     const { id: from } = await account(wallet.api);
     const { id: to } = await account(wallet.api);
     await deposit(wallet.api, from, 50_000);
-    const before = snapshot(wallet.db);
+    const before = await snapshot(wallet.db);
     const idempotencyKey = key();
     const http = await listen(wallet);
     try {
@@ -90,7 +90,7 @@ describe('concurrent transfers over real HTTP', () => {
       for (const result of results) {
         expect(result).toEqual({ status: TRANSFER_CREATED, body: first.body });
       }
-      const after = snapshot(wallet.db);
+      const after = await snapshot(wallet.db);
       expect(after.transfers).toHaveLength(before.transfers.length + 1);
       expect(after.ledger).toHaveLength(before.ledger.length + 2);
       expect(after.keys).toHaveLength(before.keys.length + 1);

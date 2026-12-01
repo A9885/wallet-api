@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
+import { createClient } from '@libsql/client';
 import { createApp } from '../../src/app.ts';
-import { openDb } from '../../src/db.ts';
+import { openDatabase } from '../../src/db.ts';
 
 export type WriterMessage =
   | { type: 'ready'; origin: string }
@@ -10,29 +11,37 @@ const path = process.argv[2];
 const send = process.send?.bind(process);
 if (!path || !send) throw new Error('WAL test writer requires a database path and IPC');
 
-const db = openDb(path);
+// The parent has already initialised the file; this process opens its OWN client on it.
+const url = `file:${path}`;
+const db = await openDatabase({ url });
 const app = createApp(db);
 let firstTransfer = true;
 
-function writerIsBlocked() {
-  const timeout = db.pragma('busy_timeout', { simple: true });
-  db.pragma('busy_timeout = 0');
+/** Probes with a throwaway client (a busy failure poisons a pooled connection), so the app's client is untouched. */
+async function writerIsBlocked() {
+  const probe = createClient({ url, intMode: 'number', timeout: 0 });
   try {
-    db.transaction(() => {}).immediate();
+    const transaction = await probe.transaction('write');
+    await transaction.rollback();
+    transaction.close();
     return false;
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'SQLITE_BUSY') return true;
     throw error;
   } finally {
-    db.pragma(`busy_timeout = ${timeout}`);
+    probe.close();
   }
 }
 
 const server = createServer((request, response) => {
   if (firstTransfer && request.method === 'POST' && request.url === '/transfers') {
     firstTransfer = false;
-    // Probe on the application's own connection while the test holds the write lock.
-    send({ type: 'contention', blocked: writerIsBlocked() } satisfies WriterMessage);
+    // Probe while the test holds the write lock, then let the request proceed.
+    void writerIsBlocked().then(blocked => {
+      send({ type: 'contention', blocked } satisfies WriterMessage);
+      app(request, response);
+    });
+    return;
   }
   app(request, response);
 });
