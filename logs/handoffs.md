@@ -1119,6 +1119,8 @@ Tests  30 failed | 107 passed (137)   (all in tests/: wallet.integration 22, con
 Assumptions / not verified:
 - The 30 failures are in Tester-owned `tests/` (they do not send tokens); not touched.
 QA gate: FAIL
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (1 file, +4/-2); `npx vitest run src` re-run: 6 files, 99 tests passed.
+Approved by: Anjan (approved in chat: "Approve both")
 
 ## [2026-12-01] Builder C – auth before JSON parser
 Branch / Commit: agent/auth-routes / f56d8b2 (code); entry committed after it
@@ -1146,5 +1148,5 @@ Assumptions / not verified:
 - Oversized body with a valid token returns 400, as the existing error mapping does; not compared against a pre-change run.
 - Requests with no parser mounted (e.g. unauthenticated GETs) are unaffected; the unknown-route 404 no longer parses bodies first, so a malformed body on an unknown route is now 404, not 400. Not tested.
 QA gate: FAIL (tests, expected: old-shape tests)
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (app.ts, routes/index.ts: +7/-6); typecheck PASS; suite on that branch 31 failed | 106 passed. Unknown-route 404 and oversized-with-token status not verified.
+Approved by: Anjan (approved in chat: "Approve both")
