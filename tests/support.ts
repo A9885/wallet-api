@@ -4,8 +4,8 @@ import type { AddressInfo } from 'node:net';
 import supertest from 'supertest';
 import { afterEach, expect } from 'vitest';
 import type {
-  AccountResponse, AppOptions, AuditResponse, CreateAccountRequest, DepositRequest, DepositResponse,
-  ErrorCode, TransferRequest,
+  AccountResponse, AppOptions, AuditResponse, CreateAccountRequest, CreateAccountResponse, DepositRequest,
+  DepositResponse, ErrorCode, TransferRequest,
 } from '../src/contracts.ts';
 
 type Contract = typeof import('../src/contracts.ts');
@@ -13,7 +13,11 @@ type WalletDb = ReturnType<Contract['openDatabase']>;
 const connections = new Set<WalletDb>();
 export const TRANSFER_CREATED = 201;
 
+// Account tokens by account ID. IDs repeat across the isolated per-test databases, so it is cleared after each test.
+const tokens = new Map<number, string>();
+
 afterEach(() => {
+  tokens.clear();
   for (const db of connections) {
     if (db.open) db.close();
   }
@@ -39,25 +43,41 @@ export function key() {
   return randomUUID();
 }
 
-export async function account(api: Api, body: CreateAccountRequest = {}): Promise<AccountResponse> {
+export async function account(api: Api, body: CreateAccountRequest = {}): Promise<AccountResponse & { token: string }> {
   const response = await api.post('/accounts').send(body).expect(201);
-  expect(response.body.balance).toBe(0);
-  return response.body;
+  const created: CreateAccountResponse = response.body;
+  expect(created.account.balance).toBe(0);
+  tokens.set(created.account.id, created.token);
+  return { ...created.account, token: created.token };
 }
 
-export async function deposit(api: Api, id: number, amount: number, idempotencyKey = key()): Promise<DepositResponse> {
+/** The token returned when the account was created in this test. */
+export function tokenOf(id: number): string {
+  const token = tokens.get(id);
+  if (token === undefined) throw new Error(`no token recorded for account ${id}`);
+  return token;
+}
+
+/** Authorization header value for an account created through account(). */
+export function bearer(id: number): string {
+  return `Bearer ${tokenOf(id)}`;
+}
+
+export async function deposit(
+  api: Api, id: number, amount: number, idempotencyKey = key(), authorization = bearer(id),
+): Promise<DepositResponse> {
   const body: DepositRequest = { amount };
   const response = await api.post(`/accounts/${id}/deposit`)
-    .set('Idempotency-Key', idempotencyKey).send(body).expect(200);
+    .set('Authorization', authorization).set('Idempotency-Key', idempotencyKey).send(body).expect(200);
   return response.body;
 }
 
-export function transfer(api: Api, body: TransferRequest, idempotencyKey = key()) {
-  return api.post('/transfers').set('Idempotency-Key', idempotencyKey).send(body);
+export function transfer(api: Api, body: TransferRequest, idempotencyKey = key(), authorization = bearer(body.from)) {
+  return api.post('/transfers').set('Authorization', authorization).set('Idempotency-Key', idempotencyKey).send(body);
 }
 
 export async function balance(api: Api, id: number): Promise<number> {
-  const response = await api.get(`/accounts/${id}`).expect(200);
+  const response = await api.get(`/accounts/${id}`).set('Authorization', bearer(id)).expect(200);
   return (response.body as AccountResponse).balance;
 }
 
@@ -107,7 +127,9 @@ export async function listen(wallet: Wallet) {
     async transfer(body: TransferRequest, idempotencyKey = key()) {
       const response = await fetch(`http://127.0.0.1:${port}/transfers`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+        headers: {
+          'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, Authorization: bearer(body.from),
+        },
         body: JSON.stringify(body),
       });
       return { status: response.status, body: await response.json() };

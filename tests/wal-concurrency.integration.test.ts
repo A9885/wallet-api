@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { TransferRequest } from '../src/contracts.ts';
 import type { WriterMessage } from './fixtures/wal-writer.ts';
 import {
-  account, balance, createWallet, deposit, expectAudit, expectError, key, snapshot, TRANSFER_CREATED,
+  account, balance, bearer, createWallet, deposit, expectAudit, expectError, key, snapshot, TRANSFER_CREATED,
 } from './support.ts';
 
 const writerEntry = fileURLToPath(new URL('./fixtures/wal-writer.ts', import.meta.url));
@@ -82,7 +82,9 @@ async function raceTransfers(wallet: Wallet, writers: Writer[], transfers: Pendi
     const { origin } = writers[i % writers.length];
     const response = await fetch(`${origin}/transfers`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+      headers: {
+        'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, Authorization: bearer(body.from),
+      },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
