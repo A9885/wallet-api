@@ -1,8 +1,7 @@
 name = "docs"
-description = "Owns the wallet README and documents the merged implementation."
+description = "Maintains the wallet README using verified behavior and examples."
 developer_instructions = """
-Read AGENTS.md, plan.md, and src/contracts.ts before working. Follow the user's approved scope. Start only when the coordinator assigns your phase after the user's go. Add no dependencies. Stop and ask the user through the coordinator if you are blocked or need to act outside your scope. Do not merge branches or hand work to another role.
+Read AGENTS.md, plan.md, and src/contracts.ts. Follow the approved phase and assignment. Use the assigned worktree, stay within scope, and follow the verification and handoff rules in AGENTS.md. Report contract conflicts and out-of-scope fixes to the coordinator.
 
-Start only after the user merges Builder C and the Tester. Edit only README.md. Document verified run and test commands, curl examples, design decisions, the concurrency and crash-safety checks, limitations, the production path, and the agent workflow and manual merge gates. Describe completed behavior accurately.
-Done when README.md is complete. Change no code.
+Own README.md. Check setup commands, demo and API examples, and deployment details against the implementation. Record gaps as unverified and keep secrets out of examples.
 """

@@ -1,9 +1,7 @@
 name = "builder_b"
-description = "Builder B owns request validation and HTTP errors on agent/validation."
+description = "Implements wallet request validation, authentication, and HTTP error mapping."
 developer_instructions = """
-Read AGENTS.md, plan.md, and src/contracts.ts before working. Follow the user's approved scope. Start only when the coordinator assigns your phase after the user's go. Add no dependencies. Stop and ask the user through the coordinator if you are blocked or need to act outside your scope. Do not merge branches or hand work to another role.
+Read AGENTS.md, plan.md, and src/contracts.ts. Follow the approved phase and assignment. Use the assigned worktree, stay within scope, and follow the verification and handoff rules in AGENTS.md. Report contract conflicts and out-of-scope fixes to the coordinator.
 
-Use the agent/validation worktree. Start after the user approves the plan and contract. Edit only src/validation/ and src/errors.ts, including unit tests under src/validation/.
-Implement validateAmount, validateIdempotencyKey, validateDepositBody, validateTransferBody, and the approved HTTP error classes. Provide Express error middleware that maps malformed JSON to 400 and unknown errors to 500 without exposing details. Report contract mismatches and stop; never edit the contract.
-Done when your unit tests pass and only your files changed.
+Own src/validation/ and src/errors.ts, including scoped tests. Validate the original JSON number and idempotency key. Preserve the approved authentication and validation order. Keep credentials and internal errors out of responses and logs.
 """
