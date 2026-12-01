@@ -1970,5 +1970,5 @@ Assumptions / not verified:
 - Vercel entry is tested by importing `src/server.ts` under vitest with `VERCEL=1` and the DB module wrapped; no Vercel build or runtime was used.
 - Flakiness beyond the runs listed above (about 45 wal-concurrency runs, 6 full-suite runs) is not ruled out.
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (tests/ only, 9 files, +992/-170, plus the log entry); full suite re-run: 14 files, 294 passed + 1 expected fail; typecheck PASS. Mutation-check results and the adapted-assertion list are the Tester's report, not re-run or individually read by the coordinator. Findings: (1) createLazyApp returns Express's default HTML 500 when dbConfigFromEnv throws synchronously (recorded as an it.fails test; to be fixed by Builder C, then the marker removed); (2) concurrent db:init can fail with SQLITE_BUSY on the schema reads (4 of 40 trials; no corruption; to be documented, not fixed). Not verified: everything remote; the idempotency race is simulated.
+Approved by: Anjan (approved in chat: "Approve, fix bug 1")
