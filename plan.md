@@ -1,6 +1,6 @@
 # Wallet API plan
 
-Scope comes from the wallet take-home and `AGENTS.md`. The core moves integer paise between wallets. The plan includes mandatory idempotency, transaction references, audit, and the requested verification. The transaction order and `applyMovement()` signature below are approved.
+Scope comes from the wallet take-home and `AGENTS.md`. The core moves integer paise between wallets. The plan includes mandatory idempotency, transaction references, audit, and the requested verification. The transaction order and `applyMovement()` signature below are approved. On `feature/auth`, per-account token authentication is in scope and is specified in the Authentication section; it adds checks before the transaction and does not change the approved transaction order.
 
 ## Structure and ownership
 
@@ -26,7 +26,7 @@ Use one local database file and one application process. `WALLET_DB` selects the
 
 | Table | Columns and constraints |
 | --- | --- |
-| `accounts` | `id` positive safe integer primary key, nullable `name`, integer `balance_paise` default zero with checks for `>= 0` and `<= 1000000000`, `created_at`. |
+| `accounts` | `id` positive safe integer primary key, nullable `name`, integer `balance_paise` default zero with checks for `>= 0` and `<= 1000000000`, `created_at`. On `feature/auth`: `token_hash` text, not null, unique, checked to be 64 lowercase hex characters (SHA-256 of the account token). The schema `user_version` becomes 2. |
 | `transfers` | Integer primary key `id`, unique `transaction_id`, `type` constrained to `DEPOSIT` or `TRANSFER`, nullable `from_id`, required `to_id`, integer `amount_paise` checked for `> 0` and `<= 100000000`, `created_at`. Both account IDs are foreign keys. A deposit requires a null sender; a transfer requires a non-null sender distinct from its recipient. |
 | `ledger_entries` | Integer primary key `id`, `transaction_id` foreign key to the public reference in `transfers`, `account_id` foreign key to `accounts`, nonzero signed integer `delta_paise`, `created_at`. Enforce uniqueness of the transaction and account pair. |
 | `idempotency_keys` | Required `key`, `endpoint`, SHA-256 `fingerprint`, `response_json`, and `created_at`. Primary key is `(key, endpoint)`. Store the original HTTP status and response body in the JSON envelope. |
@@ -39,14 +39,14 @@ Account and transaction amounts are in paise. Aggregate audit sums are decimal s
 
 | Endpoint | Request | Success | Endpoint errors |
 | --- | --- | --- | --- |
-| `POST /accounts` | No body or JSON `{name?}` | `201` with `{id, name, balance, created_at}`. An omitted name returns null and balance starts at zero. | `400` invalid body or name |
-| `POST /accounts/:id/deposit` | JSON `{amount}` and `Idempotency-Key` | `200` with `{id, balance, transaction_id}` | `400` invalid ID, key, or body; `404` unknown account; `409` key conflict; `422` balance limit |
-| `POST /transfers` | JSON `{from, to, amount}` and `Idempotency-Key` | `201` with `{from_balance, to_balance, transaction_id}` | `400` invalid body, IDs, key, or self-transfer; `404` unknown account; `409` key conflict; `422` insufficient funds or balance limit |
-| `GET /accounts` on `feature/ui` | No body | `200` with an array of `{id, name, balance, created_at}` in ascending ID order. An empty database returns `[]`. | See shared errors |
-| `GET /accounts/:id` | Positive integer account ID | `200` with `{id, name, balance, created_at}` | `400` malformed ID; `404` unknown account |
-| `GET /accounts/:id/transfers` on `feature/ui` | Positive integer account ID | `200` with an array of `{transaction_id, type, from, to, amount, created_at, direction}`. An existing account with no history returns `[]`. | `400` malformed ID; `404` unknown account |
-| `GET /transfers/:transactionId` | Server reference in canonical `TXN-<ULID>` form | `200` with `{transaction_id, type, from_id, to_id, amount_paise, created_at}`. The lookup includes deposits, whose `from_id` is null. | `400` malformed reference; `404` unknown reference |
-| `GET /audit` | No body | `200` with `{total_balance_paise, total_deposited_paise, transfer_ledger_sum_paise, transfer_ledger_mismatch_count, account_balance_mismatch_count, negative_balance_count, ok}`. A completed audit with a failed invariant returns `ok: false`. | See shared errors |
+| `POST /accounts` | No body or JSON `{name?}`. No token needed. | `201` with `{account: {id, name, balance, created_at}, token}` on `feature/auth`. An omitted name returns null and balance starts at zero. `token` is shown once and never returned again. | `400` invalid body or name |
+| `POST /accounts/:id/deposit` | JSON `{amount}`, `Idempotency-Key`, and `Authorization: Bearer <token>` of account `:id` | `200` with `{id, balance, transaction_id}` | `401` missing or invalid token; `403` token belongs to another account; `400` invalid ID, key, or body; `404` unknown account; `409` key conflict; `422` balance limit |
+| `POST /transfers` | JSON `{from, to, amount}`, `Idempotency-Key`, and `Authorization: Bearer <token>` of account `from` | `201` with `{from_balance, to_balance, transaction_id}` | `401` missing or invalid token; `403` token is not `from`'s; `400` invalid body, IDs, key, or self-transfer; `404` unknown account; `409` key conflict; `422` insufficient funds or balance limit |
+| `GET /accounts` on `feature/ui` | No body. `Authorization` optional. | `200` with an array in ascending ID order; an empty database returns `[]`. On `feature/auth` every entry is `{id, name}` with no balance or `created_at`, except that with a valid token the authenticated account's own entry is the full `{id, name, balance, created_at}`. | `401` if an `Authorization` header is present but malformed or unknown |
+| `GET /accounts/:id` | Positive integer account ID and `Authorization: Bearer <token>` of account `:id` | `200` with `{id, name, balance, created_at}` | `401` missing or invalid token; `403` token belongs to another account; `400` malformed ID; `404` unknown account (unreachable for a valid token, see check order) |
+| `GET /accounts/:id/transfers` on `feature/ui` | Positive integer account ID and `Authorization: Bearer <token>` of account `:id` | `200` with an array of `{transaction_id, type, from, to, amount, created_at, direction}`. An existing account with no history returns `[]`. | `401` missing or invalid token; `403` token belongs to another account; `400` malformed ID; `404` unknown account (unreachable for a valid token) |
+| `GET /transfers/:transactionId` | Server reference in canonical `TXN-<ULID>` form. Open on `feature/auth`, see Decisions for approval. | `200` with `{transaction_id, type, from_id, to_id, amount_paise, created_at}`. The lookup includes deposits, whose `from_id` is null. | `400` malformed reference; `404` unknown reference |
+| `GET /audit` | No body. Open on `feature/auth` (documented: local demo). | `200` with `{total_balance_paise, total_deposited_paise, transfer_ledger_sum_paise, transfer_ledger_mismatch_count, account_balance_mismatch_count, negative_balance_count, ok}`. A completed audit with a failed invariant returns `ok: false`. | See shared errors |
 
 On `feature/ui`, account history includes only committed rows where the account is the sender or recipient. Order by `created_at` descending, then by transaction row ID descending for ties. `from` is `null` and `direction` is `deposit` for deposits. Transfers use `sent` for the sender and `received` for the recipient. `amount` is positive integer paise in every entry.
 
@@ -58,6 +58,8 @@ After approval, Builder A implements the two read-only SQL methods in `AccountRe
 | --- | --- |
 | `400 validation_error` | Malformed JSON or body framing, missing required body or field, non-object or unexpected fields, invalid amount/ID/name/reference, self-transfer, missing or invalid key, or duplicate key header. |
 | `400 payload_too_large` | JSON body over the 10 KB parser limit. |
+| `401 unauthorized` | `Authorization` header missing on a protected route, not exactly `Bearer <token>`, repeated, a token that is not 43 base64url characters, or a token no account holds. The response carries `WWW-Authenticate: Bearer`. The message is the same for every cause. |
+| `403 forbidden` | A valid token that belongs to a different account than the one in the path (`:id`) or the body (`from`). |
 | `404 not_found` | Valid but unknown account or transaction reference, or an unregistered method/path. |
 | `409 idempotency_conflict` | Same retained key and endpoint with a different request fingerprint. |
 | `415 unsupported_media_type` | Non-JSON media type for a supplied request body, or unsupported charset/encoding. |
@@ -72,6 +74,49 @@ After approval, Builder A implements the two read-only SQL methods in `AccountRe
 - Require a single `Idempotency-Key` matching `[A-Za-z0-9_-]{8,64}` exactly. Scope transfer keys to `POST /transfers` and deposit keys to the canonical concrete route `POST /accounts/<id>/deposit`. A deposit key on another wallet therefore has its own scope.
 - Hash the UTF-8 canonical JSON of the validated body with SHA-256. Use fixed field ordering. Whitespace and property order do not change the fingerprint; a changed amount, sender, or recipient does.
 - The constants and classes in `contracts.ts` are declarations. Builder B supplies matching runtime values and classes. Builders consume runtime exports from their owning modules and use type-only imports from the contract.
+
+## Authentication (`feature/auth`)
+
+**Token.** `POST /accounts` generates 32 random bytes with `crypto.randomBytes(32)`, encodes them as base64url without padding (43 characters), returns the token once in the `201` body, and stores only `token_hash`, the lowercase hex SHA-256 of the token's UTF-8 bytes. The token is never logged, never stored, never returned by any other route, never part of an idempotency fingerprint or stored replay body, and never appears in error messages. Account creation itself needs no token.
+
+**Header.** Protected routes read `Authorization: Bearer <token>`. `parseBearerToken` returns null when the header is absent and throws `401` when it is present but malformed (wrong scheme, repeated header, token not matching `[A-Za-z0-9_-]{43}`).
+
+**Authentication.** `requireAuth` hashes the presented token, looks the hash up through the unique `token_hash` index, and confirms the stored hash with `tokenHashesEqual` (`crypto.timingSafeEqual` on equal-length buffers) before accepting. No account holding the hash is a `401`. The result is `request.auth = {account_id}`. `optionalAuth` is used only by `GET /accounts`.
+
+**Authorization.** `assertOwner` compares the authenticated account ID with the account in the path or body and throws `403` on a mismatch. Ownership is decided only from the token, never from client-supplied account data.
+
+**Order of checks.** Authentication (`401`) comes first on every protected route, before any other work. Then: (1) path routes validate the ID (`400`) and check ownership (`403`) before the body or key is examined, so a caller cannot probe another account with a valid token. A `403` is returned even when the target account does not exist, so tokens cannot be used to learn which IDs exist. (2) `POST /transfers` needs `from` from the body, so it validates the body and key (`400`) and then checks ownership (`403`). (3) Only then do `404`, `409` and `422` apply. Authentication and ownership run before idempotency lookup, so replays require the token too. The approved transaction order below is unchanged; these checks happen before `runInTransaction` starts.
+
+**Idempotency with auth.** Keys, scopes and fingerprints are unchanged. A replay of a stored response still returns the original status and body, and still needs the owner's token.
+
+**Routes.**
+
+| Route | Auth |
+| --- | --- |
+| `POST /accounts` | none |
+| `POST /accounts/:id/deposit` | `requireAuth`, owner of `:id` |
+| `POST /transfers` | `requireAuth`, owner of `from` |
+| `GET /accounts/:id`, `GET /accounts/:id/transfers` | `requireAuth`, owner of `:id` |
+| `GET /accounts` | `optionalAuth`; the caller's own entry gets the balance, all others stay `{id, name}` |
+| `GET /transfers/:transactionId`, `GET /audit` | none (see Decisions for approval) |
+
+**Migration.** `SCHEMA_VERSION` becomes 2 and `accounts` gains `token_hash`. There is no in-place migration: a database with the old schema fails the existing full-schema check and is refused with the existing unsupported-schema message, before any write. The existing `wallet.db` therefore has to be moved or replaced (or a new `WALLET_DB` used). Old accounts have no token and cannot be recovered.
+
+**Ownership of the work (no change to the table above).** Builder A: `token_hash` column, `user_version` 2, `createAccount(name, createdAt, tokenHash)`, `getAccountByTokenHash`, and unit tests. Builder B: `src/validation/auth.ts` (`generateToken`, `hashToken`, `tokenHashesEqual`, `parseBearerToken`, `requireAuth`, `optionalAuth`, `assertOwner`), the `UnauthorizedError` and `ForbiddenError` classes and their mapping in `src/errors.ts`, and unit tests. Builder C: generate the token and hash in account creation, return `{account, token}`, apply the middleware and ownership checks per the route table, trim `GET /accounts` entries, and keep `GET /accounts/:id`'s account lookup behind the ownership check. Tester: the Authentication group below. UI Builder (`web/`) and Docs follow after the API is merged.
+
+### Decisions for approval
+
+Defaults below are what this plan specifies. Say if you want any changed before Builder A starts.
+
+1. **`GET /transfers/:transactionId` stays open** (it is not in the protected list). It returns sender, recipient and amount to anyone who knows a reference, which weakens the privacy that the other routes now enforce. Alternative: require the token of the sender or recipient. The UI's "Find a transfer" would then work only for references involving a locally held account.
+2. **`GET /audit` stays open** as requested; it returns only aggregate totals and counts. It is documented as acceptable for a local demo.
+3. **A bad `Authorization` header on `GET /accounts` is a `401`**, not ignored, so a client with a stale token learns about it instead of silently seeing a public list.
+4. **`403` before `404`**: a valid token acting on a nonexistent account ID gets `403`, so tokens cannot be used to enumerate accounts.
+5. **No recovery, expiry, rotation or revocation.** A lost token means an unusable account. `POST /accounts` is not idempotent, so a lost response also leaves an account nobody can use. Tokens are 256-bit, so there is no rate limiting or lockout in this scope.
+6. **Existing databases are refused** (including the current `wallet.db`), as specified. Their accounts and balances cannot be opened by this version.
+7. **`POST /accounts` response shape changes** from the account object to `{account, token}`, and `GET /accounts` entries lose `balance` for other accounts. The UI, the existing integration tests and the README examples must be updated; the sidebar can then show balances only for accounts whose token is held in this browser.
+8. **`AGENTS.md` still says authentication is out of scope** (Idempotency, references, and API safety). Updating that line, and the README "Managing risk" text, needs your explicit assignment; this plan does not edit `AGENTS.md`.
+9. **Transport and storage risks.** Tokens travel in a header over plain loopback HTTP, and the UI keeps them in `sessionStorage`, which any script on the page can read. Acceptable for this local demo; not for production.
 
 ## Deposit and transfer transactions
 
@@ -118,6 +163,7 @@ Use isolated memory or file databases and ephemeral ports. Run HTTP checks throu
 | Idempotency | Same-key same-body deposit and transfer replay the original status, response, and reference even after other movements. Equivalent whitespace/field order replays; changed payload gives `409`. Check separate endpoint scopes, failed operations leaving the key available, and startup pruning strictly older than 24 hours while preserving unexpired keys and history. |
 | References | Both operation types return unique server-generated references; all ledger rows share the correct reference. Lookup returns exact details for both types. Malformed and unknown references return `400` and `404`. |
 | Account reads on `feature/ui` | Check an empty account list, then verify exact fields and balances for named and unnamed accounts. Verify deposit, sent, and received history entries, newest-first order including a timestamp tie, exclusion of unrelated and refused transactions, and one entry for an idempotent replay. Expect `[]` for a known account with no history, `400` for a malformed ID, and `404` for an unknown account. |
+| Auth on `feature/auth` | For `POST /accounts/:id/deposit`, `POST /transfers`, `GET /accounts/:id` and `GET /accounts/:id/transfers`: no header, wrong scheme, repeated header, malformed token, and an unknown well-formed token each return `401` with `WWW-Authenticate: Bearer` and the same message, and change nothing. A valid token for another account returns `403`, changes nothing, and does so even for a nonexistent target ID. The owner's token succeeds on every protected route. A transfer with the receiver's token returns `403`. `POST /accounts` returns `{account, token}` with a 43-character base64url token whose SHA-256 equals the stored `token_hash`; the token never appears again in any response (check every route and the stored replay JSON). `GET /accounts` without a token returns only `{id, name}`; with a token only that account's entry has `balance` and `created_at`; a bad header returns `401`. Idempotent replays work with the owner's token, fail with no or another token, and a changed body still returns `409` for the owner. Two accounts get different tokens. `GET /audit` and `GET /transfers/:id` stay open. A version-1 database is refused with the unsupported-schema message and is not modified. |
 | Concurrency 1 | Fund a sender with 100 paise. Release ten 30-paise requests to distinct recipients with distinct keys. Expect three `201` and seven `422`, sender balance 10, three credited recipients, and total 100. |
 | Concurrency 2 | Release ten identical requests with one key against a funded sender. Expect ten identical `201` responses and one committed transaction, one debit, and one credit. Use independent connections to the same test file for both concurrency scenarios so SQLite lock contention is exercised. |
 | Crash safety | Implemented tests inject a failure after the debit and verify full rollback. A file-backed test closes and reopens the database, then verifies persisted state and exact replay. Subprocess termination before commit (after the first movement), after the key save, and after commit before the response is **Deferred – see [README Known limitations](README.md#known-limitations)**. |
@@ -127,5 +173,6 @@ Use isolated memory or file databases and ephemeral ports. Run HTTP checks throu
 
 - Setup and commands. Provide Node prerequisites, `npm install`, `npm start`, and `npm test`. Identify `wallet.db` and temporary test databases. Include a keyed deposit, transfer, reference lookup, and audit example.
 - Design decisions. Explain integer paise, conditional updates and limits, synchronous immediate transactions, co-committed ledger and replay records, and SQLite durability settings.
+- Authentication (`feature/auth`). Explain per-account bearer tokens, that the token is shown once, curl examples with tokens for deposit, transfer, and reads, the 401/403 rules, that `GET /audit` and reference lookup are open for the local demo, and that old databases must be replaced.
 - Limitations. Document local single-process operation, startup-only 24-hour key cleanup, the single-file operational model, and the checks delivered. Auth, rate/daily limits, holds/claims, Kafka, and microservices are out of scope.
 - Production path. First add database backups and a tested restore procedure. Then consider access controls, monitoring, and schema migration tooling. Keep secrets and generated data out of the submission.
