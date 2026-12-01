@@ -23,7 +23,8 @@ export const createLazyApp: typeof CreateLazyApp = (open, options) => {
 
   app.use(async (request, response, next) => {
     // One shared open per instance; a rejected open is dropped so the next request retries.
-    const attempt = ready ??= open().then((db: WalletDb) => createApp(db, options));
+    // Promise.resolve().then(open) turns a synchronous throw from open into a rejection too.
+    const attempt = ready ??= Promise.resolve().then(open).then((db: WalletDb) => createApp(db, options));
     let inner: express.Express;
     try {
       inner = await attempt;
