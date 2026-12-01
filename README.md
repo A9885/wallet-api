@@ -93,7 +93,7 @@ Start the API with `npm start`, then in another terminal run `cd web && npm inst
 
 ## Hosted database (Turso)
 
-On Vercel every serverless instance used to have its own `/tmp` SQLite file, so balances and tokens differed between instances. The deployment is now meant to use one hosted Turso (libSQL) database shared by every instance. This path has not been run against Turso (see Not verified).
+On Vercel every serverless instance used to have its own `/tmp` SQLite file, so balances and tokens differed between instances. The deployment is now meant to use one hosted Turso (libSQL) database shared by every instance. What has been observed so far: `npm run db:init`, run once by the user against a real Turso database with the two variables set, printed `Database schema is initialised and verified.`, so schema creation and verification through the remote client worked once. The deployed runtime has not been confirmed working end to end (see Troubleshooting the Vercel deployment and Not verified).
 
 **Variables.** Set these two in Vercel as secrets, using your own values:
 
@@ -108,7 +108,7 @@ Never commit them, log them, or paste real values into documentation or chat. Th
 
 - `WALLET_DB` and `TURSO_DATABASE_URL` must not both be set; the server refuses to start, so a local run cannot be pointed at hosted data by accident.
 - A remote URL needs `TURSO_AUTH_TOKEN`.
-- On Vercel (`VERCEL` set), `TURSO_DATABASE_URL` is required. There is no `/tmp` fallback; a missing variable is a configuration error, and the deployed API answers `503` `database_busy` (the cause is only in the server log).
+- On Vercel (`VERCEL` set), `TURSO_DATABASE_URL` is required. There is no `/tmp` fallback; a missing variable is a configuration error, and the deployed API answers `503` `database_busy` (the cause is only in the server log, and the log shows only an error name and code; see Troubleshooting the Vercel deployment).
 - With neither Turso variable set, `WALLET_DB` or the default `wallet.db` is used, as in Run and test.
 
 **Setup (you do these steps).**
@@ -122,6 +122,25 @@ Never commit them, log them, or paste real values into documentation or chat. Th
 
 **Old demo data.** Accounts and tokens created in the earlier per-instance `/tmp` databases are discarded. Create accounts again; their old tokens will not work.
 
+### Troubleshooting the Vercel deployment
+
+These are observations from the first deployment of the hosted-database code, not guarantees.
+
+- **What was seen.** The first deployment, made before the variables were available to it, answered every API request with `503` `database_busy`; the UI showed "Couldn't load accounts" and "Audit unavailable". The runtime log lines read `Database open failed: Error undefined`: an error named `Error` with no code. That is the shape of a configuration error (a missing or conflicting variable, or a missing token), not of a `LibsqlError`, which carries a code. The log does not print the message, so it cannot say which. Variables added in Vercel apply only to new deployments, so a redeploy is required.
+- **Redeploy and promote.** Vercel's Redeploy dialog warned "Custom domains won't be assigned: auto-assignment is disabled". A redeployed build may therefore not take over the production domain until it is promoted: Deployments, the new row, Promote to Production. Check the "Current" badge to see which deployment serves the domain.
+- **Authorization header.** It is forwarded correctly through Vercel's rewrite: a request with a garbage bearer got `401`, not the public list.
+
+| Symptom | What to check |
+| --- | --- |
+| `503` `database_busy` on every request | Open Runtime Logs and look for `Database open failed:`. |
+| Log shows name `Error` and no code | Configuration. Both variables set for the Production environment, no `WALLET_DB`, `TURSO_DATABASE_URL` starts with `libsql://` with no trailing dot or space, `TURSO_AUTH_TOKEN` present. Then redeploy. |
+| Log shows a `LibsqlError` code | A database or network problem, not configuration. |
+| `503` and `db:init` was never run | Run `npm run db:init` from your own shell with the same two variables. |
+| Accounts or tokens disappear | Not explained; see Not verified. |
+| Changed a variable and nothing changed | Redeploy, then promote the new deployment and check "Current". |
+
+Never paste the URL or token into chat or issues. If a token was pasted anywhere, revoke it in Turso and create a new one.
+
 ## Deploying on Vercel (demo only)
 
 `vercel.json` defines two services: `app` (the Express API, entry `src/server.ts`) and `web` (the Vite UI, root `web`, framework slug `vite`). Public rewrites send `/api/*` to `app` and everything else to `web`. There are no bindings, because the browser calls `/api` itself. Because of the catch-all rewrite, curl against the deployment must use the `/api` prefix (`API_URL=https://<your-deployment>/api`; see Try the API).
@@ -129,7 +148,7 @@ Never commit them, log them, or paste real values into documentation or chat. Th
 - **Routes.** The API serves its routes at both `/` and `/api`. Vercel keeps the original path, so `/api/accounts` is served as is; the local Vite dev proxy strips `/api` instead.
 - **Startup.** When the `VERCEL` environment variable is set, `src/server.ts` default-exports a lazy app and does not listen. The first request opens and verifies the Turso database named by `TURSO_DATABASE_URL`; a failed open is not cached, so the next request tries again. See Hosted database (Turso) for the variables and the one-time `npm run db:init`.
 
-**Warning: demo only.** The deployment is meant to use the hosted database, so balances should persist and all instances should share them. It is still a demo and not safe for real money: production deployment is out of scope, deposits are trusted, there is no rate limiting, tokens sit in `sessionStorage`, and `GET /audit` and `GET /transfers/:reference` are open, so `/audit` is public on the internet. Every statement is a network round trip (the plan counts about 9 for a deposit and 13 for a transfer), so money movement is slower than locally and its throughput is limited by the single write lock; durability and latency on Turso are unmeasured.
+**Warning: demo only.** The deployment is meant to use the hosted database, so balances should persist and all instances should share them, but that is not confirmed (see Not verified). It is still a demo and not safe for real money: production deployment is out of scope, deposits are trusted, there is no rate limiting, tokens sit in `sessionStorage`, and `GET /audit` and `GET /transfers/:reference` are open, so `/audit` is public on the internet. Every statement is a network round trip (the plan counts about 9 for a deposit and 13 for a transfer), so money movement is slower than locally and its throughput is limited by the single write lock; durability and latency on Turso are unmeasured.
 
 **Not verified.** See the Not verified list below.
 
@@ -159,7 +178,9 @@ Run locally, the server binds to loopback. Idempotency keys older than 24 hours 
 
 ## Not verified
 
-- Everything remote has not been run: `@libsql/client/web`, interactive transactions over HTTP, write serialisation, foreign keys and `CHECK` constraints on Turso, free-tier limits, and cold-start latency.
+- End-to-end API use against Turso from the deployment is not confirmed. Only `npm run db:init` has been observed to succeed against a real database (once).
+- Unexplained: on an earlier deployment of the same code, for a period the API answered `200` and created accounts, but the accounts then disappeared, new accounts got id 1 again, and a token issued by one request was rejected with `401` by the next. This looked like per-instance state (the old `/tmp` design), but the cause was not established.
+- Still unrun: everything else remote: `@libsql/client/web`, interactive transactions over HTTP, write serialisation, foreign keys and `CHECK` constraints on Turso, free-tier limits, and cold-start latency.
 - The Vercel build and runtime after these changes, the `vite` framework slug, and the platform TypeScript check run through `buildCommand`.
 - The idempotency race is only simulated in tests, not exercised across real instances.
 

@@ -2062,3 +2062,29 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commits and diff stat match (README.md +49/-11 plus the log entry); README read against src/db.ts (WALLET_DB/TURSO conflict, Vercel without TURSO_DATABASE_URL, token required for a remote URL) and package.json (db:init); no Turso URL or token pattern in the README; the agent's verify output not re-run by the coordinator before merge. AGENTS.md left stale (not assigned). Not verified: anything remote, the Vercel build and runtime, the round-trip counts (from the plan, unmeasured).
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01] Docs – README: Turso deployment status and troubleshooting
+Branch / Commit: agent/readme-turso-status / a6e0af7 (README.md; this entry committed after)
+Claims:
+- README.md: Hosted database intro now states exactly what was observed (db:init succeeded once; deployed runtime not confirmed end to end); new subsection "Troubleshooting the Vercel deployment" (observations, redeploy and promote, symptom table, secret handling); uninitialised/503 and demo-warning sentences adjusted; "Not verified" gained the end-to-end item and the unexplained data-disappearing item. Nothing removed from Not verified.
+Files changed (git diff --stat main, before this entry):
+```
+ README.md | 29 +++++++++++++++++++++++++----
+ 1 file changed, 25 insertions(+), 4 deletions(-)
+```
+Commands run and real output:
+- `npm run verify -- --role docs`:
+```
+PASS  typecheck
+PASS  tests — 295 passed (baseline 295)
+PASS  scope (docs)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+Assumptions / not verified:
+- All observations (db:init output, 503 database_busy and log line, Redeploy dialog warning, vanishing accounts, Authorization forwarding) come from the coordinator's session and were not re-run by me. The cause of the vanishing accounts is not established and the README says so.
+- No real Turso URL, token or deployment URL was written; placeholders only. AGENTS.md not edited.
+QA gate: PASS
+Review:
+Approved by:
