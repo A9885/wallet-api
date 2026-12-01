@@ -1425,3 +1425,184 @@ Approved by: Anjan (approved in chat: "Approve, merge")
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commits and diff match (vercel.json +1/-1, package.json +3); typecheck PASS and 171 tests re-run in the worktree. NOT verified on Vercel: whether buildCommand makes @vercel/backends skip its TypeScript check (hypothesis from a partial source read), whether it still bundles the entrypoint, and whether Vercel's npm honours allowScripts (format from npm v12 docs; local npm 11.9.0 ignores it). Fallback if it fails again: pin typescript to 5.x (needs user approval).
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01] Planner – hosted Turso (libSQL) database: plan and async contracts (awaiting approval)
+Branch / Commit: feature/hosted-db / 7f8c367
+Claims:
+- `plan.md` has a new section "Hosted database (Turso)": async contract (`transaction(fn(tx))` with `TxRepository` replacing `runInTransaction`), the replacement for the "await no work inside it" rule, services/routes/auth going async, connection and env configuration, the Vercel lazy entry, schema versioning via a `schema_meta` table, explicit `npm run db:init`, pragmas and foreign keys, cross-instance idempotency and busy mapping, integers, the work split, tests, discarded demo data, 14 numbered decisions for approval, and a not-verified/risks list. Sentences made untrue elsewhere in `plan.md` were edited (better-sqlite3, synchronous transaction, `user_version`, `runInTransaction`, `WALLET_DB`).
+- `src/contracts.ts` now declares: async `Repository`, new `TxRepository`, `IdempotencyRaceError`, `WalletDb` (= libsql `Client`), `DbConfig`, `dbConfigFromEnv`, `SchemaError`, async `openDatabase(config, {initialize})`, `verifySchema`, `initializeSchema`, `pruneIdempotency`, `createRepository(db): AccountReadRepository`, an awaitable `CrashSimulationHook`, `createApp(db: WalletDb)`, and `createLazyApp`.
+- The approved transaction order and `applyMovement()` semantics are unchanged. No `AGENTS.md`, implementation, test, package, `vercel.json` or README file was changed. No dependency installed; no secret written.
+- `AGENTS.md` lines this conflicts with are quoted in plan.md (a to f) and listed in the report; not edited.
+Files changed (git diff --stat main):
+```
+ plan.md          | 149 +++++++++++++++++++++++++++++++++++++++++++++++--------
+ src/contracts.ts | 138 ++++++++++++++++++++++++++++++++++++++++++---------
+ 2 files changed, 243 insertions(+), 44 deletions(-)
+```
+Commands run and real output:
+```
+$ npm run verify -- --role planner
+
+> verify
+> node scripts/verify.mjs --role planner
+
+FAIL  typecheck
+> typecheck
+> tsc --noEmit
+
+src/contracts.ts(1,29): error TS2307: Cannot find module '@libsql/client' or its corresponding type declarations.
+src/db.ts(125,14): error TS2322: Type '(path?: string) => Database' is not assignable to type '(config: DbConfig, options?: { initialize?: boolean | undefined; } | undefined) => Promise<Client>'.
+  Types of parameters 'path' and 'config' are incompatible.
+    Type 'DbConfig' is not assignable to type 'string'.
+src/repository/__tests__/audit.test.ts(17,59): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/__tests__/audit.test.ts(22,32): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/__tests__/audit.test.ts(23,30): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/__tests__/audit.test.ts(25,20): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/__tests__/repository.test.ts(20,68): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/__tests__/repository.test.ts(21,67): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/__tests__/repository.test.ts(27,16): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(28,18): error TS2551: Property 'insertTransfer' does not exist on type 'Repository'. Did you mean 'getTransfer'?
+src/repository/__tests__/repository.test.ts(32,25): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(37,16): error TS2551: Property 'insertTransfer' does not exist on type 'Repository'. Did you mean 'getTransfer'?
+src/repository/__tests__/repository.test.ts(48,46): error TS2339: Property 'name' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/repository/__tests__/repository.test.ts(54,23): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(56,25): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(57,25): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(61,43): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/repository/__tests__/repository.test.ts(62,46): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/repository/__tests__/repository.test.ts(87,43): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/repository/__tests__/repository.test.ts(88,16): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(90,25): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(91,25): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(93,43): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/repository/__tests__/repository.test.ts(94,46): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/repository/__tests__/repository.test.ts(105,29): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(107,18): error TS2339: Property 'saveIdempotency' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(108,25): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(111,29): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(115,43): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/repository/__tests__/repository.test.ts(117,23): error TS2339: Property 'findIdempotency' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(118,39): error TS2339: Property 'account_balance_mismatch_count' does not exist on type 'Promise<AuditSnapshot>'.
+src/repository/__tests__/repository.test.ts(122,29): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(123,29): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(124,18): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(126,43): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/repository/__tests__/repository.test.ts(127,39): error TS2339: Property 'account_balance_mismatch_count' does not exist on type 'Promise<AuditSnapshot>'.
+src/repository/__tests__/repository.test.ts(138,16): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(139,18): error TS2339: Property 'saveIdempotency' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(140,18): error TS2339: Property 'saveIdempotency' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(142,23): error TS2339: Property 'findIdempotency' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(143,23): error TS2339: Property 'findIdempotency' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(144,29): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(144,63): error TS2339: Property 'saveIdempotency' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(147,23): error TS2339: Property 'findIdempotency' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(152,16): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(154,18): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(155,18): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/repository/__tests__/repository.test.ts(180,10): error TS2551: Property 'runInTransaction' does not exist on type 'AccountReadRepository'. Did you mean 'transaction'?
+src/repository/__tests__/repository.test.ts(181,12): error TS2551: Property 'insertTransfer' does not exist on type 'AccountReadRepository'. Did you mean 'getTransfer'?
+src/repository/__tests__/repository.test.ts(182,38): error TS2339: Property 'applyMovement' does not exist on type 'AccountReadRepository'.
+src/repository/__tests__/repository.test.ts(183,19): error TS2339: Property 'applyMovement' does not exist on type 'AccountReadRepository'.
+src/repository/__tests__/repository.test.ts(194,32): error TS2339: Property 'map' does not exist on type 'Promise<AccountRecord[]>'.
+src/repository/__tests__/repository.test.ts(194,37): error TS7006: Parameter 'x' implicitly has an 'any' type.
+src/repository/__tests__/repository.test.ts(218,58): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/__tests__/repository.test.ts(219,59): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/__tests__/repository.test.ts(220,59): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/__tests__/repository.test.ts(226,44): error TS2339: Property 'map' does not exist on type 'Promise<TransferRecord[]>'.
+src/repository/__tests__/repository.test.ts(226,49): error TS7006: Parameter 't' implicitly has an 'any' type.
+src/repository/__tests__/repository.test.ts(227,44): error TS2339: Property 'map' does not exist on type 'Promise<TransferRecord[]>'.
+src/repository/__tests__/repository.test.ts(227,49): error TS7006: Parameter 't' implicitly has an 'any' type.
+src/repository/__tests__/repository.test.ts(228,12): error TS7053: Element implicitly has an 'any' type because expression of type '2' can't be used to index type 'Promise<TransferRecord[]>'.
+  Property '2' does not exist on type 'Promise<TransferRecord[]>'.
+src/repository/__tests__/repository.test.ts(229,12): error TS7053: Element implicitly has an 'any' type because expression of type '0' can't be used to index type 'Promise<TransferRecord[]>'.
+  Property '0' does not exist on type 'Promise<TransferRecord[]>'.
+src/repository/__tests__/repository.test.ts(230,44): error TS2339: Property 'map' does not exist on type 'Promise<TransferRecord[]>'.
+src/repository/__tests__/repository.test.ts(230,49): error TS7006: Parameter 't' implicitly has an 'any' type.
+src/repository/__tests__/repository.test.ts(234,58): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord>'.
+src/repository/index.ts(115,5): error TS2322: Type '(name: string | null, createdAt: string, tokenHash: string) => AccountRecord' is not assignable to type '(name: string | null, createdAt: string, tokenHash: string) => Promise<AccountRecord>'.
+  Type 'AccountRecord' is missing the following properties from type 'Promise<AccountRecord>': then, catch, [Symbol.toStringTag], finally
+src/repository/index.ts(118,5): error TS2322: Type '(tokenHash: string) => AccountRecord | undefined' is not assignable to type '(tokenHash: string) => Promise<AccountRecord | undefined>'.
+  Type 'AccountRecord | undefined' is not assignable to type 'Promise<AccountRecord | undefined>'.
+    Type 'undefined' is not assignable to type 'Promise<AccountRecord | undefined>'.
+src/repository/index.ts(121,5): error TS2322: Type '(id: number) => AccountRecord | undefined' is not assignable to type '(id: number) => Promise<AccountRecord | undefined>'.
+  Type 'AccountRecord | undefined' is not assignable to type 'Promise<AccountRecord | undefined>'.
+    Type 'undefined' is not assignable to type 'Promise<AccountRecord | undefined>'.
+src/repository/index.ts(124,5): error TS2322: Type '() => AccountRecord[]' is not assignable to type '() => Promise<AccountRecord[]>'.
+  Type 'AccountRecord[]' is missing the following properties from type 'Promise<AccountRecord[]>': then, catch, [Symbol.toStringTag], finally
+src/repository/index.ts(127,5): error TS2322: Type '(id: number) => TransferRecord[]' is not assignable to type '(id: number) => Promise<TransferRecord[]>'.
+  Type 'TransferRecord[]' is missing the following properties from type 'Promise<TransferRecord[]>': then, catch, [Symbol.toStringTag], finally
+src/repository/index.ts(130,19): error TS7006: Parameter 'accountId' implicitly has an 'any' type.
+src/repository/index.ts(130,30): error TS7006: Parameter 'deltaPaise' implicitly has an 'any' type.
+src/repository/index.ts(130,42): error TS7006: Parameter 'transactionId' implicitly has an 'any' type.
+src/repository/index.ts(138,20): error TS7006: Parameter 'transfer' implicitly has an 'any' type.
+src/repository/index.ts(144,5): error TS2322: Type '(transactionId: `TXN-${string}`) => TransferRecord | undefined' is not assignable to type '(transactionId: `TXN-${string}`) => Promise<TransferRecord | undefined>'.
+  Type 'TransferRecord | undefined' is not assignable to type 'Promise<TransferRecord | undefined>'.
+    Type 'undefined' is not assignable to type 'Promise<TransferRecord | undefined>'.
+src/repository/index.ts(147,21): error TS7006: Parameter 'key' implicitly has an 'any' type.
+src/repository/index.ts(147,26): error TS7006: Parameter 'endpoint' implicitly has an 'any' type.
+src/repository/index.ts(150,21): error TS7006: Parameter 'record' implicitly has an 'any' type.
+src/repository/index.ts(153,5): error TS2322: Type '() => AuditSnapshot' is not assignable to type '() => Promise<AuditSnapshot>'.
+  Type 'AuditSnapshot' is missing the following properties from type 'Promise<AuditSnapshot>': then, catch, [Symbol.toStringTag], finally
+src/routes/index.ts(57,58): error TS2739: Type 'Promise<AccountRecord>' is missing the following properties from type 'AccountRecord': id, name, balance_paise, created_at, token_hash
+src/routes/index.ts(78,45): error TS2339: Property 'map' does not exist on type 'Promise<AccountRecord[]>'.
+src/routes/index.ts(78,49): error TS7006: Parameter 'a' implicitly has an 'any' type.
+src/routes/index.ts(87,58): error TS2339: Property 'map' does not exist on type 'Promise<TransferRecord[]>'.
+src/routes/index.ts(87,63): error TS7006: Parameter 't' implicitly has an 'any' type.
+src/routes/index.ts(102,35): error TS2739: Type 'Promise<AccountRecord | undefined>' is missing the following properties from type 'AccountRecord': id, name, balance_paise, created_at, token_hash
+src/routes/index.ts(110,13): error TS2339: Property 'id' does not exist on type 'Promise<TransferRecord | undefined>'.
+src/routes/index.ts(111,31): error TS1360: Type '{ then<TResult1 = TransferRecord | undefined, TResult2 = never>(onfulfilled?: ((value: TransferRecord | undefined) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<...>) | ... 1 more ... | undefined): Promise<...>; catch<TResult = never>(onrejected?: ((re...' does not satisfy the expected type 'TransactionResponse'.
+src/routes/index.ts(116,11): error TS2740: Type '{ then<TResult1 = AuditSnapshot, TResult2 = never>(onfulfilled?: ((value: AuditSnapshot) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<...>) | ... 1 more ... | undefined): Promise<...>; catch<TResult = never>(onrejected?: ((reason: any) => TResult | Pr...' is missing the following properties from type 'AuditResponse': total_balance_paise, total_deposited_paise, transfer_ledger_sum_paise, transfer_ledger_mismatch_count, and 2 more.
+src/routes/index.ts(118,20): error TS2339: Property 'total_balance_paise' does not exist on type 'Promise<AuditSnapshot>'.
+src/routes/index.ts(118,53): error TS2339: Property 'total_deposited_paise' does not exist on type 'Promise<AuditSnapshot>'.
+src/routes/index.ts(119,21): error TS2339: Property 'transfer_ledger_sum_paise' does not exist on type 'Promise<AuditSnapshot>'.
+src/routes/index.ts(120,21): error TS2339: Property 'transfer_ledger_mismatch_count' does not exist on type 'Promise<AuditSnapshot>'.
+src/routes/index.ts(121,21): error TS2339: Property 'account_balance_mismatch_count' does not exist on type 'Promise<AuditSnapshot>'.
+src/routes/index.ts(122,21): error TS2339: Property 'negative_balance_count' does not exist on type 'Promise<AuditSnapshot>'.
+src/services/wallet.ts(33,47): error TS2551: Property 'runInTransaction' does not exist on type 'Repository'. Did you mean 'transaction'?
+src/services/wallet.ts(34,33): error TS2339: Property 'findIdempotency' does not exist on type 'Repository'.
+src/services/wallet.ts(44,18): error TS2339: Property 'saveIdempotency' does not exist on type 'Repository'.
+src/services/wallet.ts(76,18): error TS2551: Property 'insertTransfer' does not exist on type 'Repository'. Did you mean 'getTransfer'?
+src/services/wallet.ts(81,23): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/services/wallet.ts(87,67): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/services/wallet.ts(107,18): error TS2551: Property 'insertTransfer' does not exist on type 'Repository'. Did you mean 'getTransfer'?
+src/services/wallet.ts(111,23): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/services/wallet.ts(115,23): error TS2339: Property 'applyMovement' does not exist on type 'Repository'.
+src/services/wallet.ts(122,46): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/services/wallet.ts(123,42): error TS2339: Property 'balance_paise' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/validation/auth.ts(46,58): error TS2339: Property 'token_hash' does not exist on type 'Promise<AccountRecord | undefined>'.
+src/validation/auth.ts(49,32): error TS2339: Property 'id' does not exist on type 'Promise<AccountRecord | undefined>'.
+tests/auth.integration.test.ts(66,28): error TS2339: Property 'prepare' does not exist on type 'Promise<Client>'.
+tests/auth.integration.test.ts(115,26): error TS2339: Property 'prepare' does not exist on type 'Promise<Client>'.
+tests/auth.integration.test.ts(474,33): error TS2345: Argument of type 'string' is not assignable to parameter of type 'DbConfig'.
+tests/crash.integration.test.ts(46,26): error TS2339: Property 'prepare' does not exist on type 'Promise<Client>'.
+tests/crash.integration.test.ts(74,20): error TS2339: Property 'close' does not exist on type 'Promise<Client>'.
+tests/crash.integration.test.ts(88,22): error TS2339: Property 'close' does not exist on type 'Promise<Client>'.
+tests/support.ts(22,12): error TS2339: Property 'open' does not exist on type 'Promise<Client>'.
+tests/support.ts(22,21): error TS2339: Property 'close' does not exist on type 'Promise<Client>'.
+tests/support.ts(33,27): error TS2345: Argument of type 'string' is not assignable to parameter of type 'DbConfig'.
+tests/support.ts(90,18): error TS2339: Property 'prepare' does not exist on type 'Promise<Client>'.
+tests/support.ts(91,19): error TS2339: Property 'prepare' does not exist on type 'Promise<Client>'.
+tests/support.ts(92,16): error TS2339: Property 'prepare' does not exist on type 'Promise<Client>'.
+tests/support.ts(93,14): error TS2339: Property 'prepare' does not exist on type 'Promise<Client>'.
+tests/support.ts(109,26): error TS2339: Property 'prepare' does not exist on type 'Promise<Client>'.
+tests/wal-concurrency.integration.test.ts(44,22): error TS2339: Property 'pragma' does not exist on type 'Promise<Client>'.
+tests/wal-concurrency.integration.test.ts(72,18): error TS2339: Property 'close' does not exist on type 'Promise<Client>'.
+tests/wal-concurrency.integration.test.ts(79,13): error TS2339: Property 'exec' does not exist on type 'Promise<Client>'.
+tests/wal-concurrency.integration.test.ts(101,15): error TS2339: Property 'exec' does not exist on type 'Promise<Client>'.
+PASS  tests — 171 passed (baseline 171)
+PASS  scope (planner)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: typecheck
+```
+- The 125 typecheck errors are all the contract running ahead of the code: the missing `@libsql/client` module (contracts.ts line 1, not installed), `src/db.ts` still exporting the sync `openDb`, and every sync caller of the repository (repository tests, services, routes, auth, tests/ helpers). They belong to Builders A, B, C and the Tester and clear when those steps land.
+- `node_modules` is a symlink to the main checkout's (gitignored); `logs/test-baseline.txt` unchanged (171).
+Assumptions / not verified:
+- This step is NOT DONE by the protocol: `npm run verify` fails on typecheck. It is submitted for the user's approval, not as complete work.
+- Nothing was built or run against Turso or `@libsql/client` (not installed). Every claim about its behaviour is from memory and is listed under "Not verified and risks" in plan.md: interactive transactions over HTTP and write serialisation, `RETURNING`/`CHECK`/`STRICT`/foreign keys and pragma support remotely, `sqlite_schema` readability, `@libsql/client/web` on Vercel, native `libsql` under vitest, `:memory:` with `transaction()`, integer binding, cold-start and per-statement latency, free-tier limits.
+- The 14 hosted-database decisions in plan.md are open questions with defaults; none is decided.
+- `AGENTS.md` still describes better-sqlite3, one local SQLite file, and a synchronous transaction; not edited (the user said no).
+- No Turso credential was seen or written anywhere.
+QA gate: FAIL (typecheck, expected: contract ahead of implementation)
+Review: 
+Approved by: 
