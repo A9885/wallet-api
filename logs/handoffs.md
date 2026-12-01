@@ -2010,3 +2010,29 @@ Assumptions / not verified:
 QA gate: FAIL – single expected reason: the `it.fails` test now passes ("Expect test to fail"), proving the fix; typecheck, scope, secrets and all other tests pass.
 Review: ACCEPTED – coordinator re-check: commit and diff match (src/app.ts +2/-1); full suite re-run: 294 passed, 1 failed, the failure being the Tester's it.fails test now unexpectedly passing (proof of the fix; the Tester removes the marker next). The builder's throwaway-script results are not re-run. Not verified: anything remote or on Vercel; concurrent first requests beyond the existing suite.
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01] Tester – remove it.fails marker after createLazyApp fix
+Branch / Commit: agent/hosted-marker, 3172976
+Claims:
+- In tests/hosted.integration.test.ts the test "answers a missing TURSO_DATABASE_URL on Vercel with the generic JSON 503, not Express's default 500" is now a normal `it(...)` instead of `it.fails(...)`; the KNOWN IMPLEMENTATION BUG comment is replaced by a one-line note that createLazyApp was fixed. Assertions unchanged; src untouched.
+Files changed (git diff --stat feature/hosted-db):
+```
+ tests/hosted.integration.test.ts | 7 ++-----
+ 1 file changed, 2 insertions(+), 5 deletions(-)
+```
+Commands run and real output:
+- `npm run verify -- --role tester --base feature/hosted-db`:
+```
+PASS  typecheck
+PASS  tests — 295 passed (baseline 294)
+PASS  scope (tester)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+- `npx vitest run`: `Tests  295 passed (295)` (0 expected fails). logs/test-baseline.txt was changed by verify and restored; the new total to record is 295.
+Assumptions / not verified:
+- Everything remote is untested, as in the previous entry. The db:init concurrent-run SQLITE_BUSY observation is unchanged and not addressed here.
+QA gate: PASS
+Review:
+Approved by:

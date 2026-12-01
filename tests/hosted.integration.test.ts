@@ -332,11 +332,8 @@ describe('the Vercel entry (src/server.ts with VERCEL=1)', () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
-  // KNOWN IMPLEMENTATION BUG (reported, src not changed by the Tester): `open()` is `() => openDatabase(dbConfigFromEnv(...))`,
-  // and dbConfigFromEnv throws SYNCHRONOUSLY, outside createLazyApp's try/catch. The request falls through to Express's
-  // default HTML 500 (a stack trace outside production) instead of the generic JSON 503 database_busy. it.fails keeps the
-  // gate green while the bug exists and turns red as soon as it is fixed, so the marker must then be removed.
-  it.fails('answers a missing TURSO_DATABASE_URL on Vercel with the generic JSON 503, not Express\'s default 500', async () => {
+  // Fixed in createLazyApp (open is now called inside a promise chain, so a synchronous throw from dbConfigFromEnv becomes a 503).
+  it('answers a missing TURSO_DATABASE_URL on Vercel with the generic JSON 503, not Express\'s default 500', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { entry } = await importEntry();
     const response = await supertest(entry.default as never).get('/audit');
