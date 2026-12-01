@@ -38,41 +38,44 @@ export function parseBearerToken(header: string | undefined): AccountToken | nul
   return token;
 }
 
-function authenticate(repository: Repository, header: string | undefined): AuthContext | null {
+async function authenticate(repository: Repository, header: string | undefined): Promise<AuthContext | null> {
   const token = parseBearerToken(header);
   if (token === null) return null;
   const hash = hashToken(token);
-  const account = repository.getAccountByTokenHash(hash);
+  const account = await repository.getAccountByTokenHash(hash);
   if (account === undefined || !tokenHashesEqual(account.token_hash, hash)) {
     throw new UnauthorizedError('Valid bearer token required');
   }
   return { account_id: account.id };
 }
 
+// next() is called outside the try so a downstream throw is never forwarded twice; any failure
+// before it (including a rejected lookup) is forwarded exactly once and the handler resolves.
 export function requireAuth(repository: Repository): RequestHandler {
-  return (req, _res, next) => {
+  return async (req, _res, next) => {
     try {
-      const header = req.headers.authorization;
-      // A missing header is a 401 here; parseBearerToken's null means "absent".
-      const auth = authenticate(repository, header);
+      // A missing header is a 401 here; authenticate's null means "absent".
+      const auth = await authenticate(repository, req.headers.authorization);
       if (auth === null) throw new UnauthorizedError('Valid bearer token required');
       req.auth = auth;
-      next();
     } catch (error) {
       next(error);
+      return;
     }
+    next();
   };
 }
 
 export function optionalAuth(repository: Repository): RequestHandler {
-  return (req, _res, next) => {
+  return async (req, _res, next) => {
     try {
-      const auth = authenticate(repository, req.headers.authorization);
+      const auth = await authenticate(repository, req.headers.authorization);
       if (auth !== null) req.auth = auth;
-      next();
     } catch (error) {
       next(error);
+      return;
     }
+    next();
   };
 }
 

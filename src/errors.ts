@@ -51,6 +51,32 @@ export class UnsupportedMediaTypeError extends WalletError {
   readonly code = 'unsupported_media_type';
 }
 
+// LibsqlError `code` values (@libsql/client 0.18.0) that mean contention, a lost or closed connection, a
+// timeout or an unknown commit outcome. The client retries safely with the same Idempotency-Key.
+//  SQLITE_BUSY*, SQLITE_LOCKED, SQLITE_INTERRUPT: sqlite3.js sqliteErrorCodes / local file client.
+//  HRANA_WEBSOCKET_ERROR, HRANA_CLOSED_ERROR, SERVER_ERROR: hrana.js mapHranaErrorCode (remote client).
+//  CLIENT_CLOSED, TRANSACTION_CLOSED: thrown directly by the ws/http/sqlite3 clients.
+const UNAVAILABLE_CODES = new Set([
+  'SQLITE_LOCKED',
+  'SQLITE_INTERRUPT',
+  'HRANA_WEBSOCKET_ERROR',
+  'HRANA_CLOSED_ERROR',
+  'SERVER_ERROR',
+  'CLIENT_CLOSED',
+  'TRANSACTION_CLOSED',
+]);
+// Transport failures that the web client does not wrap: Node's fetch rejects with TypeError('fetch failed'),
+// and an aborted or timed-out request rejects with an AbortError or TimeoutError DOMException.
+const UNAVAILABLE_NAMES = new Set(['AbortError', 'TimeoutError']);
+
+function isDatabaseUnavailable(error: object): boolean {
+  if ('code' in error && typeof error.code === 'string') {
+    return /^SQLITE_BUSY(?:_|$)/.test(error.code) || UNAVAILABLE_CODES.has(error.code);
+  }
+  if ('name' in error && typeof error.name === 'string' && UNAVAILABLE_NAMES.has(error.name)) return true;
+  return error instanceof TypeError && error.message === 'fetch failed';
+}
+
 function describeError(error: unknown): [status: number, body: ErrorBody] {
   if (error instanceof WalletError) {
     return [error.status, { error: error.code, message: error.message }];
@@ -75,7 +101,7 @@ function describeError(error: unknown): [status: number, body: ErrorBody] {
       }
     }
 
-    if ('code' in error && typeof error.code === 'string' && /^SQLITE_BUSY(?:_|$)/.test(error.code)) {
+    if (isDatabaseUnavailable(error)) {
       return [503, { error: 'database_busy', message: 'Database is busy. Try again later.' }];
     }
   }

@@ -16,7 +16,7 @@ const TOKEN = 'A'.repeat(43);
 
 function stubRepo(accounts: AccountRecord[] = []): Repository {
   return {
-    getAccountByTokenHash: (hash: string) => accounts.find((a) => a.token_hash === hash),
+    getAccountByTokenHash: async (hash: string) => accounts.find((a) => a.token_hash === hash),
   } as unknown as Repository;
 }
 
@@ -24,10 +24,10 @@ function account(token: string, id = 7): AccountRecord {
   return { id, name: null, balance_paise: 0, created_at: '2026-01-01T00:00:00.000Z', token_hash: hashToken(token) };
 }
 
-function run(handler: ReturnType<typeof requireAuth>, authorization?: string) {
+async function run(handler: ReturnType<typeof requireAuth>, authorization?: string) {
   const req = { headers: authorization === undefined ? {} : { authorization } } as unknown as Request;
   const next = vi.fn() as unknown as NextFunction & ReturnType<typeof vi.fn>;
-  handler(req, {} as Response, next);
+  await handler(req, {} as Response, next);
   return { req, next, error: (next as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as unknown };
 }
 
@@ -93,44 +93,100 @@ describe('parseBearerToken', () => {
 describe('requireAuth', () => {
   const repo = stubRepo([account(TOKEN)]);
 
-  it('sets req.auth for a known token', () => {
-    const { req, next, error } = run(requireAuth(repo), `Bearer ${TOKEN}`);
+  it('sets req.auth for a known token', async () => {
+    const { req, next, error } = await run(requireAuth(repo), `Bearer ${TOKEN}`);
     expect(error).toBeUndefined();
     expect(next).toHaveBeenCalledOnce();
     expect(req.auth).toEqual({ account_id: 7 });
   });
 
-  it('rejects a missing header, a malformed header and an unknown token', () => {
+  it('rejects a missing header, a malformed header and an unknown token', async () => {
     for (const header of [undefined, 'Basic x', `Bearer ${'B'.repeat(43)}`]) {
-      const { req, error } = run(requireAuth(repo), header);
+      const { req, error } = await run(requireAuth(repo), header);
       expect(error).toBeInstanceOf(UnauthorizedError);
       expect(req.auth).toBeUndefined();
     }
   });
 
-  it('rejects when the stored hash does not match the looked-up hash', () => {
-    const liar = { getAccountByTokenHash: () => account('C'.repeat(43)) } as unknown as Repository;
-    expect(run(requireAuth(liar), `Bearer ${TOKEN}`).error).toBeInstanceOf(UnauthorizedError);
+  it('rejects when the stored hash does not match the looked-up hash', async () => {
+    const liar = { getAccountByTokenHash: async () => account('C'.repeat(43)) } as unknown as Repository;
+    expect((await run(requireAuth(liar), `Bearer ${TOKEN}`)).error).toBeInstanceOf(UnauthorizedError);
   });
 });
 
 describe('optionalAuth', () => {
   const repo = stubRepo([account(TOKEN)]);
 
-  it('continues unauthenticated without a header', () => {
-    const { req, next, error } = run(optionalAuth(repo));
+  it('continues unauthenticated without a header', async () => {
+    const { req, next, error } = await run(optionalAuth(repo));
     expect(error).toBeUndefined();
     expect(next).toHaveBeenCalledOnce();
     expect(req.auth).toBeUndefined();
   });
 
-  it('authenticates a valid token', () => {
-    expect(run(optionalAuth(repo), `Bearer ${TOKEN}`).req.auth).toEqual({ account_id: 7 });
+  it('authenticates a valid token', async () => {
+    expect((await run(optionalAuth(repo), `Bearer ${TOKEN}`)).req.auth).toEqual({ account_id: 7 });
   });
 
-  it('rejects a present but bad or unknown token', () => {
+  it('rejects a present but bad or unknown token', async () => {
     for (const header of ['', 'Basic x', `Bearer ${'B'.repeat(43)}`]) {
-      expect(run(optionalAuth(repo), header).error).toBeInstanceOf(UnauthorizedError);
+      expect((await run(optionalAuth(repo), header)).error).toBeInstanceOf(UnauthorizedError);
+    }
+  });
+});
+
+describe('async repository failures', () => {
+  const failing = (error: unknown) =>
+    ({ getAccountByTokenHash: () => Promise.reject(error) }) as unknown as Repository;
+
+  it.each([
+    ['requireAuth', requireAuth],
+    ['optionalAuth', optionalAuth],
+  ])('%s forwards a rejected lookup to next exactly once and does not reject', async (_n, make) => {
+    const boom = new Error('lookup failed');
+    const { req, next, error } = await run(make(failing(boom)), `Bearer ${TOKEN}`);
+    expect(next).toHaveBeenCalledExactlyOnceWith(boom);
+    expect(error).toBe(boom);
+    expect(req.auth).toBeUndefined();
+  });
+
+  it('forwards a synchronous throw from the lookup exactly once', async () => {
+    const boom = new Error('sync');
+    const repo = { getAccountByTokenHash: () => { throw boom; } } as unknown as Repository;
+    const { next } = await run(requireAuth(repo), `Bearer ${TOKEN}`);
+    expect(next).toHaveBeenCalledExactlyOnceWith(boom);
+  });
+
+  it('does not call next twice when a downstream next() throws', async () => {
+    const req = { headers: { authorization: `Bearer ${TOKEN}` } } as unknown as Request;
+    const next = vi.fn(() => { throw new Error('downstream'); });
+    await expect(requireAuth(stubRepo([account(TOKEN)]))(req, {} as Response, next as unknown as NextFunction))
+      .rejects.toThrow('downstream');
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it('does not look the token up when the header is malformed or absent', async () => {
+    const lookup = vi.fn();
+    const repo = { getAccountByTokenHash: lookup } as unknown as Repository;
+    await run(requireAuth(repo), 'Basic x');
+    await run(requireAuth(repo));
+    await run(optionalAuth(repo));
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it('maps a rejected lookup to a generic response without secrets or SQL', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const secret = new Error('libsql://my-db.turso.io token=eyJSECRET SELECT * FROM accounts');
+      const { error } = await run(requireAuth(failing(secret)), `Bearer ${TOKEN}`);
+      const json = vi.fn();
+      const status = vi.fn().mockReturnValue({ json });
+      errorMiddleware(error, {} as Request, { headersSent: false, status, set: vi.fn() } as unknown as Response, vi.fn());
+      expect(status).toHaveBeenCalledWith(500);
+      const body = JSON.stringify(json.mock.calls[0]?.[0]);
+      for (const leak of ['turso', 'eyJ', 'SELECT', 'libsql']) expect(body).not.toContain(leak);
+    } finally {
+      log.mockRestore();
     }
   });
 });
@@ -169,13 +225,13 @@ describe('auth error mapping', () => {
     expect(set).not.toHaveBeenCalled();
   });
 
-  it('never echoes the token or its hash in error bodies', () => {
+  it('never echoes the token or its hash in error bodies', async () => {
     const token = generateToken();
     const hash = hashToken(token);
     const repo = stubRepo([account('C'.repeat(43))]);
     const bodies: string[] = [];
     for (const header of [`Bearer ${token}`, `Bearer ${token}x`, `Basic ${token}`]) {
-      const { error } = run(requireAuth(repo), header);
+      const { error } = await run(requireAuth(repo), header);
       bodies.push(JSON.stringify(respond(error).json.mock.calls[0]?.[0]));
     }
     try {
