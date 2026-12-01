@@ -1606,3 +1606,19 @@ Assumptions / not verified:
 QA gate: FAIL (typecheck, expected: contract ahead of implementation)
 Review: ACCEPTED – coordinator re-check: commits and diff stat match (plan.md, src/contracts.ts, logs/handoffs.md; AGENTS.md untouched); `npm run verify -- --role planner` re-run: typecheck FAIL (125 errors, expected), 171 tests pass, scope/db/secrets pass. Contract not read line by line; nothing was run against Turso.
 Approved by: Anjan (approved in chat: "Approve plan" — plan and contract with the 12 listed defaults; AGENTS.md stays unedited) 
+
+## 2026-12-01 Coordinator (Builder C scope: package.json) – add @libsql/client
+Branch / Commit: feature/hosted-db / see `git log` ("Tooling: add @libsql/client 0.18.0")
+Claims:
+- `@libsql/client` 0.18.0 added to `dependencies` (exact version) and `package-lock.json`, so Builders A and B can compile against the approved async contract. Approved by the user as plan decision 1 ("Approve plan").
+- `better-sqlite3`, `@types/better-sqlite3` and the `allowScripts` entry are NOT removed yet: `src/db.ts` still imports better-sqlite3 until Builder A replaces it. Builder C removes them at the end (plan decision 1).
+Commands run and real output (tails):
+- `npm install` → `added 12 packages, and audited 158 packages in 6s` / `found 0 vulnerabilities`
+- `npm install --save-exact @libsql/client` → `found 0 vulnerabilities`
+- `ls node_modules/@libsql` → `client core darwin-arm64 hrana-client isomorphic-ws`
+Assumptions / not verified:
+- The package was not imported or run; nothing was tested against Turso or a local libSQL file. Whether the native `libsql` module loads under Vitest is still unverified (plan risk).
+- `npm run verify` not run for this change; typecheck is red on this branch by design until the builders land.
+QA gate: FAIL (typecheck, expected on this branch)
+Review: NOT REVIEWED
+Approved by:
