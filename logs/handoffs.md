@@ -2060,5 +2060,5 @@ Assumptions / not verified:
 - AGENTS.md is stale against this change (better-sqlite3, synchronous BEGIN IMMEDIATE, busy_timeout=5000, in-memory tests, /tmp); not edited per instructions. README says local busy timeout is 0 (Builder A finding, user-approved).
 - The README's ~9 / ~13 round trips come from plan.md, not measured. All remote behaviour, the Vercel build and runtime, the vite slug and the buildCommand typecheck are unverified. Commands and paths (`npm run db:init`, scripts/db-init.ts, env names) were checked by reading package.json, scripts/db-init.ts and src/db.ts, not run against Turso.
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (README.md +49/-11 plus the log entry); README read against src/db.ts (WALLET_DB/TURSO conflict, Vercel without TURSO_DATABASE_URL, token required for a remote URL) and package.json (db:init); no Turso URL or token pattern in the README; the agent's verify output not re-run by the coordinator before merge. AGENTS.md left stale (not assigned). Not verified: anything remote, the Vercel build and runtime, the round-trip counts (from the plan, unmeasured).
+Approved by: Anjan (approved in chat: "Approve, merge")
