@@ -1332,3 +1332,34 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commits and diff stat match (4 files +45/-22 plus the log entry); full suite re-run 12 files, 171 tests passed; diff read (server.ts change is the listener code re-indented under `if (!app)`). Not covered: Vercel build/deploy/runtime and /tmp behaviour, vercel.json schema validation, the `vite` framework slug, a test for the /api mount. AGENTS.md role table not updated (not assigned).
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01 13:00] Docs – README Vercel demo section
+Branch / Commit: agent/vercel-docs / d54c585 (this log entry is committed separately after it)
+Claims:
+- README.md: new "Deploying on Vercel (demo only)" section (services, rewrites, no bindings, routes at / and /api, VERCEL startup and /tmp/wallet.db default, demo-only warning, not-verified list).
+- Stale statements fixed: intro "A local ... API", Open routes note on loopback, Managing risk "The server binds to loopback".
+Files changed (git diff --stat feature/vercel):
+```
+ README.md | 17 ++++++++++++++---
+ 1 file changed, 14 insertions(+), 3 deletions(-)
+```
+Commands run and real output:
+`npm run verify -- --role docs --base feature/vercel`:
+```
+> verify
+> node scripts/verify.mjs --role docs --base feature/vercel
+
+PASS  typecheck
+PASS  tests — 171 passed (baseline 171)
+PASS  scope (docs)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+Assumptions / not verified:
+- Vercel build, deploy, /tmp behaviour, the `vite` framework slug, and vercel.json against the schema were NOT verified; `vercel dev` not run (CLI not installed).
+- Statements come from reading vercel.json, src/app.ts, src/server.ts and the Vercel handoff entry only.
+- "Known limitations" line about plain HTTP on loopback left unchanged (still true locally); AGENTS.md not edited.
+QA gate: PASS
+Review:
+Approved by:
