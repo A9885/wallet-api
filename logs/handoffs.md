@@ -1923,3 +1923,52 @@ Assumptions / not verified:
 QA gate: FAIL (typecheck and tests fail only in tests/, the Tester's files; scope, secrets and tracked-file checks PASS; `src` tests 163/163)
 Review: ACCEPTED – coordinator re-check: commits and diff stat match (9 files, +119/-98 plus the log entry); `npx vitest run src` re-run: 6 files, 163 tests passed (incl. audit.test.ts); typecheck errors only in tests/ (support.ts 9, auth.integration 3, crash.integration 3, wal-concurrency 4, fixtures/wal-writer.ts 1), the Tester's files; better-sqlite3 gone from package.json, src and scripts; new log lines print only an error name/code or generic text. Smoke-test results are the builder's, not re-run. Noted: scripts/ownership.json now lists package-lock.json for builder_c (AGENTS.md table not updated); db-init.ts duplicates the client choice; an uninitialised remote schema returns the same generic 503 database_busy as an outage. Not verified: anything remote (client/web, interactive transactions over HTTP, contention across clients/processes, Vercel build/runtime) and the Vercel platform typecheck.
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01] Tester – hosted database tests (async libSQL)
+Branch / Commit: agent/hosted-tests, f2916e1 (adapt existing suites, support, WAL fixture) and 2f71be3 (new tests)
+Claims:
+- tests/support.ts, tests/fixtures/wal-writer.ts and the five existing test files run on the async libSQL API against a fresh temp `file:` database per test (never `:memory:`, never wallet.db, no network, no credential used). No existing assertion was removed or weakened; every `snapshot(db)` is now `await`ed.
+- Adapted, same meaning: `db.prepare(...).all()/get()` became `rows()` over `db.execute` (token-hash-only-stored check, `response_json` check, committed `transaction_id` lookup, `expectAudit` per-account ledger reconciliation); `db.pragma('journal_mode')` became `PRAGMA journal_mode` through `db.execute`; the v1-schema refusal test builds its old file with the libSQL client instead of better-sqlite3 (`user_version = 1`, same `accounts` table and row), asserts `openDatabase` rejects with `<path> has an unsupported schema`, and still checks the bytes and directory listing are unchanged and the old row and `user_version` survive.
+- Reshaped (list): (1) wal-concurrency: the parent's `BEGIN IMMEDIATE`/`ROLLBACK` on its own connection is now a third libSQL client holding `transaction('write')`; the child's synchronous busy probe is an async probe on a throwaway client (a busy failure poisons a pooled connection); requests go through `sendWithRetry`, which retries a 503 `database_busy` with the SAME Idempotency-Key (up to 25 times) and counts them. The five-of-ten, balance, ledger/key counts, one-commit-for-same-key and audit assertions are unchanged. (2) crash "hook throws": kept as the original sync-throw test; added an async-rejecting hook variant (rolls back, same key then commits once) and a `before-deposit-credit` rollback test. (3) reopen test: temp dir now comes from `tempDir()` and is removed after the test.
+- New: tests/db.integration.test.ts (32 tests: `dbConfigFromEnv` incl. no token/URL in any message; uninitialised, v2-style, wrong-version, extra table, extra index, lost-primary-key DDL, non-database file all refused with no byte or directory change; `verifySchema` read-only; init on empty file; prune boundary; `db:init` run as a child process with a minimal env, twice (no-op, bytes unchanged), concurrently, on an unsupported file, and on bad config with no URL/token printed; integer columns are `integer`; balance CHECKs; foreign keys reject an orphan ledger row via the client and via a write transaction; audit sums are strings, tampered ledger gives `ok:false`) and tests/hosted.integration.test.ts (26 tests: `IdempotencyRaceError` re-run once through the HTTP app for deposit and transfer, and a second lost race is a generic 500 with nothing committed; real busy 503 under a held write lock with the same key succeeding once afterwards; LibsqlError codes mapped to 503 without leaking the message; unrecognised DB error stays generic 500; `createLazyApp` no open before first request, one memoised open, failed open 503 and not cached, uninitialised and unsupported file 503, recovery after init; Vercel entry importable with VERCEL=1 without opening a database).
+- KNOWN IMPLEMENTATION BUG, not fixed (src is not mine): `createLazyApp(() => openDatabase(dbConfigFromEnv(process.env)))` calls `dbConfigFromEnv` synchronously inside `open()`, outside the middleware's try/catch, so on Vercel with `TURSO_DATABASE_URL` missing a request gets Express's default HTML 500 (a stack trace outside production) instead of the generic JSON 503. Encoded as `it.fails(...)` in tests/hosted.integration.test.ts ("answers a missing TURSO_DATABASE_URL on Vercel with the generic JSON 503"); when fixed the gate goes red and the marker must be removed. A companion passing test asserts openDatabase is never reached.
+- OBSERVED, not fixed: two `npm run db:init` processes started at once on one empty file: 4 of 40 trials had one process exit 1 with the generic failure message (probe: `LibsqlError SQLITE_BUSY: database is locked`; client timeout is 0 and `initializeSchema` retries only the write batch, not its schema reads). The schema was never corrupted and a re-run succeeds. The test therefore asserts: at least one run succeeds, a failure prints only the generic message, and a following run succeeds with a verified schema and one `schema_meta` row. It does NOT assert both concurrent runs succeed.
+- wal-concurrency findings: 45 runs of the file (20 plain, 25 earlier, 8 under load from three parallel vitest runs): all passed, five of ten succeeded and five got 422 every time, same-key requests committed once. `database_busy` 503s observed: 0 of 20 HTTP attempts in every counted run (the begin retry absorbed the contention). So the five-of-ten expectation held deterministically in my runs; the 503-retry tolerance is a safety margin I could not trigger. The 503 path itself is proven separately and deterministically in hosted.integration (write lock held longer than the three BEGIN attempts: 503 `database_busy`, nothing moved, the same key then commits once, a further replay returns the same body).
+- Mutation check (each break applied to src in this worktree, tests run, then `git checkout -- src`; `git status --short src` is empty): owner check `account_id !== accountId` removed: 9 failures (7 in tests/auth.integration, 1 in tests/wallet.integration, 1 src unit test); race re-run removed in `runMutation`: 3 failures, all the new race tests; SQLITE_BUSY mapping removed in errors.ts: 9 failures (4 src unit tests, 5 new hosted busy tests); lazy app caching a failed open: 2 failures (failed open not cached, uninitialised recovery).
+Files changed (git diff --stat feature/hosted-db, before this entry):
+```
+ tests/auth.integration.test.ts            | 109 +++++----
+ tests/concurrency.integration.test.ts     |   4 +-
+ tests/crash.integration.test.ts           | 118 ++++++----
+ tests/db.integration.test.ts              | 377 ++++++++++++++++++++++++++++++
+ tests/fixtures/wal-writer.ts              |  27 ++-
+ tests/hosted.integration.test.ts          | 358 ++++++++++++++++++++++++++++
+ tests/support.ts                          |  69 ++++--
+ tests/wal-concurrency.integration.test.ts |  64 +++--
+ tests/wallet.integration.test.ts          |  36 +--
+ 9 files changed, 992 insertions(+), 170 deletions(-)
+```
+Commands run and real output:
+- `npm run verify -- --role tester --base feature/hosted-db`:
+```
+> verify
+> node scripts/verify.mjs --role tester --base feature/hosted-db
+
+PASS  typecheck
+PASS  tests — 294 passed (baseline 171)
+PASS  scope (tester)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+- `npx vitest run`: `Test Files  14 passed (14)` / `Tests  294 passed | 1 expected fail (295)`. Per file: auth 34, concurrency 3, crash 5, wallet 22, wal-concurrency 2, db 32, hosted 25 passed plus 1 expected fail; the other 7 files (163 tests) are the builders' src unit tests.
+- `logs/test-baseline.txt` was changed by verify and restored with `git checkout`; the new total to record is 294 passed (the expected-fail test is not counted as passed).
+Assumptions / not verified:
+- Everything remote is untested: no Turso URL, token or network was used. `@libsql/client/web`, remote transactions, remote foreign-key and `sqlite_schema` behaviour, and `initialize` being ignored for remote URLs are not covered.
+- The raced idempotency lookup is simulated with a proxy that hides the existing key inside the write transaction; a real remote write transaction that does not lock at BEGIN is not exercised.
+- The integer test checks `typeof()` is `integer` on a STRICT local file; an unsafe-integer read (RangeError / "unsafe integer" 500) is not exercised because the CHECK constraints keep stored values small.
+- Vercel entry is tested by importing `src/server.ts` under vitest with `VERCEL=1` and the DB module wrapped; no Vercel build or runtime was used.
+- Flakiness beyond the runs listed above (about 45 wal-concurrency runs, 6 full-suite runs) is not ruled out.
+QA gate: PASS
+Review:
+Approved by:
