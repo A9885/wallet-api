@@ -1330,5 +1330,5 @@ Assumptions / not verified:
 - web/ build under Vercel (framework vite, root web) not run.
 - AGENTS.md still lists scripts/ownership.json-only change for vercel.json; table not edited.
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (4 files +45/-22 plus the log entry); full suite re-run 12 files, 171 tests passed; diff read (server.ts change is the listener code re-indented under `if (!app)`). Not covered: Vercel build/deploy/runtime and /tmp behaviour, vercel.json schema validation, the `vite` framework slug, a test for the /api mount. AGENTS.md role table not updated (not assigned).
+Approved by: Anjan (approved in chat: "Approve, merge")
