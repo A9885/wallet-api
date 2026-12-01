@@ -1679,6 +1679,8 @@ Assumptions / not verified:
 - Tested only on this machine (darwin, Node and libsql 0.18.0 as installed); a corrupt-file path other than SQLITE_NOTADB is untested.
 - `src/db.ts` exports `SCHEMA_VERSION` and `FILE_BUSY_TIMEOUT_MS` in addition to the contract.
 QA gate: FAIL (typecheck and tests fail only in files owned by other roles, plus the one audit test waiting on Builder C; not done by the protocol)
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (src/db.ts, src/repository/ and 4 test files; +1016/-494); `npx vitest run src/repository` re-run: 61 passed, 1 failed (audit.test.ts, waiting on Builder C's async app). Findings accepted by the user: busy_timeout is 0 on local files (the event loop blocks otherwise; retry does the waiting), file-mode transactions serialised per client with reconnect after SQLITE_BUSY, four assertions reshaped because the contract made them obsolete (promise-callback TypeError, applyMovement outside a transaction, /UNIQUE/ expectation, user_version case). Nothing run against Turso or a network URL; typecheck/test failures elsewhere not independently listed by the coordinator.
+Approved by: Anjan (approved in chat: "Approve, merge" with decisions: busy_timeout 0 on local files, four reshaped assertions, SERVER_ERROR -> 503)
 
 ## [2026-12-01 12:40] Builder B – hosted database: async auth and error mapping
 Branch / Commit: agent/hosted-errors / 3c43fd4 (async auth), f92bedc (error mapping)
@@ -1866,5 +1868,5 @@ Assumptions / not verified:
 - SQLITE_IOERR is deliberately left as 500 (not transient contention). SERVER_ERROR (any non-2xx HTTP from the server) is mapped to 503 as a judgement call.
 - The "tests — 201 passed (baseline 171)" line comes from the other roles' tests in this worktree and was not analysed.
 QA gate: FAIL (typecheck fails only in other roles' files; scope check PASS)
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (src/errors.ts, src/validation/auth.ts and tests; +198/-29); `npx vitest run src/validation` re-run: 3 files, 101 tests passed. SERVER_ERROR mapped to 503 accepted by the user. Not verified: server-side stream-expiry codes (stay 500); nothing tested against a real Turso database or network failure.
+Approved by: Anjan (approved in chat: "Approve, merge" with decisions: busy_timeout 0 on local files, four reshaped assertions, SERVER_ERROR -> 503)
