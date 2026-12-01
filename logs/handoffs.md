@@ -1150,3 +1150,40 @@ Assumptions / not verified:
 QA gate: FAIL (tests, expected: old-shape tests)
 Review: ACCEPTED – coordinator re-check: commits and diff stat match (app.ts, routes/index.ts: +7/-6); typecheck PASS; suite on that branch 31 failed | 106 passed. Unknown-route 404 and oversized-with-token status not verified.
 Approved by: Anjan (approved in chat: "Approve both")
+
+## [2026-12-01] Tester – auth tests and adaptation of existing tests
+Branch / Commit: agent/auth-tests / 1ad9095 (tests); entry committed after it
+Claims:
+- `tests/support.ts`: `account()` now reads `{account, token}`, records the token per account ID (cleared in `afterEach`) and returns `{...account, token}`. New `tokenOf(id)` and `bearer(id)`. `deposit()`, `transfer()`, `balance()` and the `listen()` helper send the owner's `Authorization: Bearer` header; `deposit`/`transfer` accept an optional authorization override.
+- `wallet.integration`, `wal-concurrency.integration`: raw requests now carry the owner's token; the WAL race sends the sender's token. `concurrency` and `crash` needed no edit (they use the helpers). No assertion removed, skipped or weakened.
+- One adapted assertion: "rejects self-transfers and unknown accounts" used to expect 404 for a nonexistent SENDER. With auth, a valid token acting for a nonexistent `from` is 403 (plan: 403 before 404), so that line now expects 403 `forbidden` with another account's token. The nonexistent RECIPIENT still expects 404, self-transfer 400, and no writes.
+- New `tests/auth.integration.test.ts` (covers a-k of the assignment): creation shape, 43-char base64url, distinct tokens, DB stores only the SHA-256 hex; token absent from all responses/error bodies/DB rows; 401 (8 header causes x 4 routes, `WWW-Authenticate: Bearer`, same message, no change); 401 beats 400/403; 403 on every route for another account's token and for a nonexistent ID; path/body 400 before 403 ordering; owner success paths and recipient token refused; GET /accounts public/own/401; open routes; idempotency with auth (replay, 409, other token 403, no token 401, deposit-scope reuse); auth before parser (no token + malformed/oversized -> 401, valid token + malformed -> 400, POST /accounts malformed -> 400); v1-schema file refused with unsupported-schema error and file bytes and directory unchanged; audit ok:true.
+- Every test uses an in-memory or temp-file DB; no wallet.db. No src/ change. No implementation bug found.
+Files changed (git diff --stat feature/auth):
+```
+ tests/auth.integration.test.ts            | 489 ++++++++++++++++++++++++++++++
+ tests/support.ts                          |  44 ++-
+ tests/wal-concurrency.integration.test.ts |   6 +-
+ tests/wallet.integration.test.ts          |  20 +-
+ 4 files changed, 538 insertions(+), 21 deletions(-)
+```
+Commands run and real output:
+`npm run verify -- --role tester --base feature/auth`:
+```
+> verify
+> node scripts/verify.mjs --role tester --base feature/auth
+PASS  typecheck
+PASS  tests — 171 passed (baseline 98)
+PASS  scope (tester)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+`npx vitest run` (after verify): Test Files 12 passed (12); Tests 171 passed (171). `logs/test-baseline.txt` was rewritten by verify to the new total and restored with `git checkout -- logs/test-baseline.txt` (still 98 in the branch; the coordinator should set it to 171).
+Assumptions / not verified:
+- A repeated `Authorization` header (a 401 case in plan.md) is not tested: supertest overwrites a repeated `.set()`.
+- The new tests were not mutation-checked against a deliberately broken implementation.
+- `node_modules` is a symlink to /Users/anjan/wallet/node_modules (gitignored).
+QA gate: PASS
+Review:
+Approved by:
