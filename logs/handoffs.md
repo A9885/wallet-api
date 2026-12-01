@@ -1423,5 +1423,5 @@ Approved by: Anjan (approved in chat: "Approve, merge")
 - `npm run typecheck` as buildCommand runs `tsc --noEmit` only, with no output step; whether @vercel/backends still bundles the entrypoint afterwards is unknown.
 - Alternative (not done): pin typescript to 5.x so Vercel's JS-API type check works; changes a dependency version, needs approval.
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff match (vercel.json +1/-1, package.json +3); typecheck PASS and 171 tests re-run in the worktree. NOT verified on Vercel: whether buildCommand makes @vercel/backends skip its TypeScript check (hypothesis from a partial source read), whether it still bundles the entrypoint, and whether Vercel's npm honours allowScripts (format from npm v12 docs; local npm 11.9.0 ignores it). Fallback if it fails again: pin typescript to 5.x (needs user approval).
+Approved by: Anjan (approved in chat: "Approve, merge")
