@@ -14,15 +14,18 @@ import type {
 const MAX_BALANCE: typeof import('../contracts.ts').MAX_BALANCE = 1_000_000_000;
 
 export function createRepository(db: Database): AccountReadRepository {
-  const createAccount = db.prepare<[string | null, string], AccountRecord>(`
-    INSERT INTO accounts (name, created_at) VALUES (?, ?)
-    RETURNING id, name, balance_paise, created_at
+  const createAccount = db.prepare<[string | null, string, string], AccountRecord>(`
+    INSERT INTO accounts (name, created_at, token_hash) VALUES (?, ?, ?)
+    RETURNING id, name, balance_paise, created_at, token_hash
+  `);
+  const getAccountByTokenHash = db.prepare<[string], AccountRecord>(`
+    SELECT id, name, balance_paise, created_at, token_hash FROM accounts WHERE token_hash = ?
   `);
   const getAccount = db.prepare<[number], AccountRecord>(`
-    SELECT id, name, balance_paise, created_at FROM accounts WHERE id = ?
+    SELECT id, name, balance_paise, created_at, token_hash FROM accounts WHERE id = ?
   `);
   const listAccounts = db.prepare<[], AccountRecord>(`
-    SELECT id, name, balance_paise, created_at FROM accounts ORDER BY id ASC
+    SELECT id, name, balance_paise, created_at, token_hash FROM accounts ORDER BY id ASC
   `);
   const listAccountTransactions = db.prepare<[number, number], TransferRecord>(`
     SELECT id, transaction_id, type, from_id, to_id, amount_paise, created_at
@@ -109,8 +112,11 @@ export function createRepository(db: Database): AccountReadRepository {
   });
 
   return {
-    createAccount(name, createdAt) {
-      return createAccount.get(name, createdAt)!;
+    createAccount(name, createdAt, tokenHash) {
+      return createAccount.get(name, createdAt, tokenHash)!;
+    },
+    getAccountByTokenHash(tokenHash) {
+      return getAccountByTokenHash.get(tokenHash);
     },
     getAccount(id) {
       return getAccount.get(id);

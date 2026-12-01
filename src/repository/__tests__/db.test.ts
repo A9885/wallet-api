@@ -44,7 +44,7 @@ it('initializes a zero-byte database with the complete versioned schema', () => 
     writeFileSync(path, '');
     const db = openDb(path);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(1);
+      expect(db.pragma('user_version', { simple: true })).toBe(2);
       expect(db.pragma('journal_mode', { simple: true })).toBe('wal');
       expect(db.prepare(
         "SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name",
@@ -59,8 +59,8 @@ it('reopens a valid database without changing its stored account', () => {
   withDbPath(path => {
     const db = openDb(path);
     try {
-      db.prepare('INSERT INTO accounts (name, created_at) VALUES (?, ?)')
-        .run('Alice', '2026-01-01T00:00:00.000Z');
+      db.prepare('INSERT INTO accounts (name, created_at, token_hash) VALUES (?, ?, ?)')
+        .run('Alice', '2026-01-01T00:00:00.000Z', 'a'.repeat(64));
     } finally {
       db.close();
     }
@@ -78,7 +78,7 @@ it('reopens a valid database without changing its stored account', () => {
 it.each([
   ['missing table', 'DROP TABLE ledger_entries'],
   ['altered table', 'ALTER TABLE accounts ADD COLUMN nickname TEXT'],
-  ['unexpected version', 'PRAGMA user_version = 2'],
+  ['unexpected version', 'PRAGMA user_version = 3'],
 ])('rejects a database with %s without changing it', (_description, change) => {
   withDbPath(path => {
     const db = openDb(path);
@@ -111,7 +111,7 @@ it('rejects versioned tables with a missing balance CHECK constraint', () => {
     const db = new Database(path);
     try {
       db.exec(incomplete);
-      db.pragma('user_version = 1');
+      db.pragma('user_version = 2');
     } finally {
       db.close();
     }
@@ -129,5 +129,28 @@ it('rejects non-SQLite data with the same unsupported-schema guidance', () => {
 
     expect(() => openDb(path)).toThrow(`${path} has an unsupported schema`);
     expect(readFileSync(path, 'utf8')).toBe(content);
+  });
+});
+
+it('refuses a version 1 database before any write', () => {
+  withDbPath(path => {
+    const v1 = new Database(path);
+    try {
+      v1.exec(`
+        CREATE TABLE accounts (
+          id INTEGER PRIMARY KEY CHECK (id BETWEEN 1 AND 9007199254740991),
+          name TEXT,
+          balance_paise INTEGER NOT NULL DEFAULT 0 CHECK (balance_paise BETWEEN 0 AND 1000000000),
+          created_at TEXT NOT NULL
+        ) STRICT;
+        PRAGMA user_version = 1;
+      `);
+    } finally {
+      v1.close();
+    }
+    const before = readFileSync(path);
+
+    expect(() => openDb(path)).toThrow(`${path} has an unsupported schema`);
+    expect(readFileSync(path)).toEqual(before);
   });
 });
