@@ -1392,5 +1392,5 @@ Assumptions / not verified:
 - The `/api` behaviour on Vercel comes from reading vercel.json and src/app.ts; no deployment, URL, or curl was run.
 - The log entry itself is not covered by the diff stat above (committed after it).
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: README.md diff read (+5/-3, three assigned fixes only; Vercel "Not verified" paragraph and the token-handling sentence untouched as instructed); verify output is the Docs agent's, re-run by the coordinator after the merge. Not covered: any real Vercel deployment (the first deploy failed in the app service; fix is a separate step).
+Approved by: Anjan (approved in chat: "Approve, merge")
