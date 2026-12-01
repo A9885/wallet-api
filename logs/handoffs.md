@@ -1223,6 +1223,10 @@ PASS  typecheck
 PASS  tests — 171 passed (baseline 171)
 PASS  scope (ui_builder)
 
+QA gate: PASS (per the entry's pasted verify output; the entry itself omitted the QA gate, Review and Approved by lines, added by the coordinator)
+Review: ACCEPTED – coordinator re-check in the in-app browser against a temp DB (not wallet.db): token notice shown once with Copy/Dismiss and absent from URL, page text and localStorage; deposit and transfer through the UI update balances (Dev 500 -> 300, Cara 200); account created elsewhere shows name only and the exact message with no call to its protected routes; tampered stored token -> 401 -> dropped -> message; no horizontal overflow at 375px. Not checked: light mode, Copy button, keyboard/screen reader, transfer 403 message, sessionStorage blocked, Retry with the same key.
+Approved by: Anjan (approved in chat: "Approve both, merge")
+
 ## [2026-12-01] Docs – README for per-account token authentication
 Branch / Commit: agent/auth-docs / a1fa900 (README); entry committed after it
 Claims:
@@ -1279,5 +1283,5 @@ Assumptions / not verified:
 - The 401-before-JSON-parsing and 403-before-404 order statements come from plan.md and the passing auth tests, not from hand-run curl.
 - "256-bit token size" guessing remark is arithmetic from 32 random bytes, not tested.
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (README.md +58/-14 plus the log entry); Authentication section read against plan.md and contracts.ts and matches; curl results are the Docs agent's, not re-run by the coordinator. AGENTS.md left unchanged (still says authentication is out of scope; not assigned).
+Approved by: Anjan (approved in chat: "Approve both, merge")
