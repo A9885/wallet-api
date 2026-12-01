@@ -899,3 +899,58 @@ Assumptions / not verified:
 QA gate: PASS
 Review: NOT REVIEWED
 Approved by:
+
+## [2026-12-01 05:31] Planner – per-account token authentication (contract and plan, awaiting approval)
+Branch / Commit: feature/auth / afa966a
+Claims:
+- `src/contracts.ts` now declares: `CreateAccountResponse {account, token}`, `PublicAccountResponse {id, name}`, `ListAccountsResponse` as a mix of public and own entries, error codes `unauthorized` and `forbidden` with `UnauthorizedError` (401) and `ForbiddenError` (403), `AccountRecord.token_hash`, `Repository.createAccount(name, createdAt, tokenHash)` and `getAccountByTokenHash`, and the auth helpers (`generateToken`, `hashToken`, `tokenHashesEqual`, `parseBearerToken`, `requireAuth`, `optionalAuth`, `assertOwner`, `AuthContext`).
+- `plan.md` now has an Authentication section (token format and storage, header parsing, check order 401 → 400 → 403 → 404/409/422, route table, migration, ownership of the work), updated HTTP contract rows and error table, a new Auth test group, a README outline bullet, and a "Decisions for approval" list (9 items).
+- The approved transaction order and the `applyMovement()` signature are unchanged; auth runs before `runInTransaction`.
+- No implementation, tests, `AGENTS.md`, README or `web/` were changed.
+Files changed (git diff --stat main):
+```
+ plan.md          | 67 +++++++++++++++++++++++++++++++++++++++++++++++---------
+ src/contracts.ts | 67 +++++++++++++++++++++++++++++++++++++++++++++++++++++---
+ 2 files changed, 121 insertions(+), 13 deletions(-)
+```
+Commands run and real output:
+```
+$ npm run verify -- --role planner
+
+> verify
+> node scripts/verify.mjs --role planner
+
+FAIL  typecheck
+> typecheck
+> tsc --noEmit
+
+src/repository/__tests__/audit.test.ts(12,34): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/audit.test.ts(13,30): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(17,25): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(18,28): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(187,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(188,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(194,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(195,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(196,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(210,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/index.ts(111,3): error TS2741: Property 'getAccountByTokenHash' is missing in type '{ createAccount(name: string | null, createdAt: string): AccountRecord; getAccount(id: number): AccountRecord | undefined; listAccounts(): AccountRecord[]; ... 7 more ...; runInTransaction<T>(fn: () => T): T; }' but required in type 'AccountReadRepository'.
+src/routes/index.ts(51,32): error TS2554: Expected 3 arguments, but got 2.
+PASS  tests — 98 passed (baseline 98)
+PASS  scope (planner)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: typecheck
+exit=1
+```
+- The 12 typecheck errors are all caused by the contract running ahead of the code: 10 test calls to `createAccount` with 2 arguments (`src/repository/__tests__/audit.test.ts` x2, `src/repository/__tests__/repository.test.ts` x8), `src/repository/index.ts` missing `getAccountByTokenHash`, and `src/routes/index.ts(51)` calling `createAccount` with 2 arguments. They belong to Builder A (repository and its tests), Builder C (routes) and the Tester; the Planner cannot edit those files. They will clear when those steps land.
+Assumptions / not verified:
+- This step is NOT DONE by the protocol: `npm run verify` fails on typecheck. It is submitted for the user's approval, not as complete work.
+- Nothing was run against the new contract. The helper signatures and the check order are design, not tested behavior.
+- Whether the contract's `RequestHandler` import from express fits the way routes are composed: not verified until Builder B and C implement against it.
+- The nine items under "Decisions for approval" in plan.md are open questions with a default; none is decided.
+- `AGENTS.md` still says authentication is out of scope; not edited (needs explicit assignment).
+- The existing `wallet.db` will be refused by the new schema; not tested yet.
+QA gate: FAIL (typecheck, expected: contract ahead of implementation)
+Review: NOT REVIEWED
+Approved by:
