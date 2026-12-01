@@ -1921,5 +1921,5 @@ Assumptions / not verified:
 - A failed open with a `SchemaError` is a 503 `database_busy` body (contract's generic shape), not a distinct "uninitialised" message; the cause is only on the server log by name.
 - `scripts/db-init.ts` is not run under vitest; only the manual runs above.
 QA gate: FAIL (typecheck and tests fail only in tests/, the Tester's files; scope, secrets and tracked-file checks PASS; `src` tests 163/163)
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (9 files, +119/-98 plus the log entry); `npx vitest run src` re-run: 6 files, 163 tests passed (incl. audit.test.ts); typecheck errors only in tests/ (support.ts 9, auth.integration 3, crash.integration 3, wal-concurrency 4, fixtures/wal-writer.ts 1), the Tester's files; better-sqlite3 gone from package.json, src and scripts; new log lines print only an error name/code or generic text. Smoke-test results are the builder's, not re-run. Noted: scripts/ownership.json now lists package-lock.json for builder_c (AGENTS.md table not updated); db-init.ts duplicates the client choice; an uninitialised remote schema returns the same generic 503 database_busy as an outage. Not verified: anything remote (client/web, interactive transactions over HTTP, contention across clients/processes, Vercel build/runtime) and the Vercel platform typecheck.
+Approved by: Anjan (approved in chat: "Approve, merge")
