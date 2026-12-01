@@ -1095,5 +1095,5 @@ Assumptions / not verified:
 - Order of checks for malformed JSON on deposit: the body is parsed by express before auth, so a 400 for malformed/oversized JSON can precede 401. Not changed (app.ts untouched) and not tested.
 - `src/server.ts` and `src/app.ts` needed no changes.
 QA gate: FAIL (tests, expected: old-shape tests)
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and `git diff --stat feature/auth` match; typecheck PASS; full suite re-run: 31 failed | 106 passed (137), as claimed. One failure is in Builder A's `src/repository/__tests__/audit.test.ts` (deposit route now needs a token): assigned back to Builder A. Plan deviation: malformed JSON can return 400 before 401: assigned to Builder C as a follow-up (auth before the body parser).
+Approved by: Anjan (approved in chat: "Approve, move auth first")
