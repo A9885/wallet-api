@@ -1363,3 +1363,34 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commits and diff stat match (README.md 17 lines plus the log entry); new Vercel section read against vercel.json, src/app.ts and src/server.ts and matches; verify output is the Docs agent's, not re-run by the coordinator. Not covered: any real Vercel deployment; AGENTS.md role table unchanged.
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01 14:00] Docs – README fixes (deployed URL, risk blockquote, SQLite wording)
+Branch / Commit: agent/readme-fixes / caba03b (this log entry is committed separately after it)
+Claims:
+- Try the API: added local default and Vercel `/api` guidance (`API_URL=https://<your-deployment>/api`); one sentence added to the Vercel Routes-adjacent paragraph.
+- Managing risk: blockquote rewritten to a narrower true statement; "single local SQLite database file" reworded for local and Vercel.
+- Vercel "Not verified" paragraph and the "token handling" sentence untouched.
+Files changed (git diff --stat main):
+```
+ README.md | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+```
+Commands run and real output:
+`npm run verify -- --role docs`:
+```
+> verify
+> node scripts/verify.mjs --role docs
+
+PASS  typecheck
+PASS  tests — 171 passed (baseline 171)
+PASS  scope (docs)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+Assumptions / not verified:
+- The `/api` behaviour on Vercel comes from reading vercel.json and src/app.ts; no deployment, URL, or curl was run.
+- The log entry itself is not covered by the diff stat above (committed after it).
+QA gate: PASS
+Review:
+Approved by:

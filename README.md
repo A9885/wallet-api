@@ -36,6 +36,8 @@ Every account has its own bearer token.
 
 Run this sequence in a second terminal. It creates two accounts and keeps each account's token from the creation response, deposits 50,000 paise into Alice's account, transfers 20,000 paise to Bob, and retries that transfer with the same key. The example uses Node.js to extract fields from JSON and generate unique keys. Tokens stay in shell variables; never paste a real token into a file you commit.
 
+Locally the default `API_URL` of `http://127.0.0.1:3000` works as is. On the Vercel deployment the API is under `/api`, because the catch-all rewrite sends `/accounts` and the other bare paths to the web service. Set `API_URL=https://<your-deployment>/api` before running the script, which already honours it.
+
 ```sh
 API_URL="${API_URL:-http://127.0.0.1:3000}"
 # json_get '<js expression on j>' evaluates against the JSON read from stdin.
@@ -91,7 +93,7 @@ Start the API with `npm start`, then in another terminal run `cd web && npm inst
 
 ## Deploying on Vercel (demo only)
 
-`vercel.json` defines two services: `app` (the Express API, entry `src/server.ts`) and `web` (the Vite UI, root `web`, framework slug `vite`). Public rewrites send `/api/*` to `app` and everything else to `web`. There are no bindings, because the browser calls `/api` itself.
+`vercel.json` defines two services: `app` (the Express API, entry `src/server.ts`) and `web` (the Vite UI, root `web`, framework slug `vite`). Public rewrites send `/api/*` to `app` and everything else to `web`. There are no bindings, because the browser calls `/api` itself. Because of the catch-all rewrite, curl against the deployment must use the `/api` prefix (`API_URL=https://<your-deployment>/api`; see Try the API).
 
 - **Routes.** The API serves its routes at both `/` and `/api`. Vercel keeps the original path, so `/api/accounts` is served as is; the local Vite dev proxy strips `/api` instead.
 - **Startup.** When the `VERCEL` environment variable is set, `src/server.ts` default-exports the app and does not listen. The database is `WALLET_DB`, or `/tmp/wallet.db` if that is unset.
@@ -108,9 +110,9 @@ Start the API with `npm start`, then in another terminal run `cd web && npm inst
 
 ## Managing risk
 
-Per-account bearer tokens protect balances, transaction history, and money movement: only the holder of an account's token can read it, deposit into it, or send from it. The service still trusts deposits: any holder of an account's token can mint money into that account, and nothing checks that a deposit reflects real funds. Balances live in a single local SQLite database file. This setup is still unsafe for autonomous agents that hold tokens, because nothing limits what a token holder can do within the wallet bounds.
+Per-account bearer tokens protect balances, transaction history, and money movement: only the holder of an account's token can read it, deposit into it, or send from it. The service still trusts deposits: any holder of an account's token can mint money into that account, and nothing checks that a deposit reflects real funds. Balances live in a single SQLite database file: by default `wallet.db` (or `WALLET_DB`) locally, and in the Vercel demo a file in `/tmp` that is not durable. This setup is still unsafe for autonomous agents that hold tokens, because nothing limits what a token holder can do within the wallet bounds.
 
-> Every safety rule is enforced by the API and database, so a buggy or manipulated caller – human or AI agent – cannot bypass it.
+> The API and database enforce the amount and balance bounds, no overdrafts, atomic money movement, idempotent retries, and per-account authorization of reads and money movement, so a buggy or manipulated caller cannot break those rules. They do not make deposits trustworthy, protect the open `GET /audit` and `GET /transfers/:reference` routes, or rate-limit callers.
 
 Run locally, the server binds to loopback. Idempotency keys older than 24 hours are deleted at startup, after which they can be used again. Before production use, verify deposits through a trusted payment source, protect `/audit` and transaction lookups, and add the token handling listed under known limitations. The next change would be a backup and restore procedure with a tested recovery drill.
 
