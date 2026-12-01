@@ -1,16 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ResultSet } from '@libsql/client';
 import supertest from 'supertest';
 import { afterEach, expect } from 'vitest';
 import type {
   AccountResponse, AppOptions, AuditResponse, CreateAccountRequest, CreateAccountResponse, DepositRequest,
-  DepositResponse, ErrorCode, TransferRequest,
+  DepositResponse, ErrorCode, TransferRequest, WalletDb,
 } from '../src/contracts.ts';
+import { createApp } from '../src/app.ts';
+import { openDatabase } from '../src/db.ts';
 
-type Contract = typeof import('../src/contracts.ts');
-type WalletDb = ReturnType<Contract['openDatabase']>;
 const connections = new Set<WalletDb>();
+const directories = new Set<string>();
 export const TRANSFER_CREATED = 201;
 
 // Account tokens by account ID. IDs repeat across the isolated per-test databases, so it is cleared after each test.
@@ -18,22 +23,31 @@ const tokens = new Map<number, string>();
 
 afterEach(() => {
   tokens.clear();
-  for (const db of connections) {
-    if (db.open) db.close();
-  }
+  for (const db of connections) db.close();
   connections.clear();
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+  directories.clear();
 });
 
-export async function createWallet(options?: AppOptions, path = ':memory:') {
-  // Load implementations at runtime so the tests type-check before the builder branches merge.
-  const dbModulePath = '../src/db.ts';
-  const appModulePath = '../src/app.ts';
-  const { openDatabase } = await import(/* @vite-ignore */ dbModulePath) as Pick<Contract, 'openDatabase'>;
-  const { createApp } = await import(/* @vite-ignore */ appModulePath) as Pick<Contract, 'createApp'>;
-  const db = openDatabase(path);
+/** A fresh temp directory, deleted after the test. */
+export function tempDir(prefix = 'wallet-test-'): string {
+  const directory = mkdtempSync(join(tmpdir(), prefix));
+  directories.add(directory);
+  return directory;
+}
+
+/** Registers a client so it is closed after the test. */
+export function track<T extends WalletDb>(db: T): T {
   connections.add(db);
+  return db;
+}
+
+/** Every wallet gets its own temp `file:` database (never :memory:, never wallet.db) unless a path is given. */
+export async function createWallet(options?: AppOptions, path = join(tempDir(), 'test.sqlite')) {
+  const url = `file:${path}`;
+  const db = track(await openDatabase({ url }, { initialize: true }));
   const app = createApp(db, options);
-  return { db, app, api: supertest(app) };
+  return { db, app, api: supertest(app), path, url };
 }
 
 type Wallet = Awaited<ReturnType<typeof createWallet>>;
@@ -85,12 +99,21 @@ export function expectError(body: unknown, error: ErrorCode) {
   expect(body).toEqual({ error, message: expect.any(String) });
 }
 
-export function snapshot(db: WalletDb) {
+/** Plain objects for every row of a result (a libSQL Row is array-like; this keeps toEqual and JSON honest). */
+export function plainRows<T = Record<string, unknown>>(result: ResultSet): T[] {
+  return result.rows.map(row => Object.fromEntries(result.columns.map((column, i) => [column, row[i]])) as T);
+}
+
+export async function rows<T = Record<string, unknown>>(db: WalletDb, sql: string, args: (string | bigint | null)[] = []) {
+  return plainRows<T>(await db.execute({ sql, args }));
+}
+
+export async function snapshot(db: WalletDb) {
   return {
-    accounts: db.prepare('SELECT * FROM accounts ORDER BY id').all(),
-    transfers: db.prepare('SELECT * FROM transfers ORDER BY id').all(),
-    ledger: db.prepare('SELECT * FROM ledger_entries ORDER BY id').all(),
-    keys: db.prepare('SELECT * FROM idempotency_keys ORDER BY key, endpoint').all(),
+    accounts: await rows(db, 'SELECT * FROM accounts ORDER BY id'),
+    transfers: await rows(db, 'SELECT * FROM transfers ORDER BY id'),
+    ledger: await rows(db, 'SELECT * FROM ledger_entries ORDER BY id'),
+    keys: await rows(db, 'SELECT * FROM idempotency_keys ORDER BY key, endpoint'),
   };
 }
 
@@ -106,14 +129,14 @@ export async function expectAudit(wallet: Wallet, totalPaise: number) {
     negative_balance_count: 0,
     ok: true,
   });
-  const rows = wallet.db.prepare(`
+  const balances = await rows<{ balance: number; ledger_balance: number }>(wallet.db, `
     SELECT a.balance_paise AS balance, COALESCE(SUM(l.delta_paise), 0) AS ledger_balance
     FROM accounts a
     LEFT JOIN ledger_entries l ON l.account_id = a.id
     GROUP BY a.id
-  `).all() as { balance: number; ledger_balance: number }[];
-  expect(rows.length).toBeGreaterThan(0);
-  for (const row of rows) {
+  `);
+  expect(balances.length).toBeGreaterThan(0);
+  for (const row of balances) {
     expect(row.balance).toBe(row.ledger_balance);
     expect(row.balance).toBeGreaterThanOrEqual(0);
   }

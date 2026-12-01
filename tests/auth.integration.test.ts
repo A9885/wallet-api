@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import Database from 'better-sqlite3';
+import { createClient } from '@libsql/client';
 import type { Test } from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type {
   AccountResponse, AuditResponse, CreateAccountResponse, ListAccountsResponse, PublicAccountResponse,
 } from '../src/contracts.ts';
 import {
-  account, balance, bearer, createWallet, deposit, expectAudit, expectError, key, snapshot, tokenOf, transfer,
-  TRANSFER_CREATED,
+  account, balance, bearer, createWallet, deposit, expectAudit, expectError, key, rows, snapshot, tempDir, tokenOf,
+  transfer, TRANSFER_CREATED,
 } from './support.ts';
+import { openDatabase } from '../src/db.ts';
 
 type Wallet = Awaited<ReturnType<typeof createWallet>>;
 const sha256 = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
@@ -63,19 +63,19 @@ describe('account creation', () => {
   it('stores only the SHA-256 hex hash of the token', async () => {
     const a = await account(wallet.api, { name: 'Alice' });
     const b = await account(wallet.api);
-    const rows = wallet.db.prepare('SELECT id, token_hash FROM accounts ORDER BY id').all();
-    expect(rows).toEqual([
+    const stored = await rows(wallet.db, 'SELECT id, token_hash FROM accounts ORDER BY id');
+    expect(stored).toEqual([
       { id: a.id, token_hash: sha256(a.token) },
       { id: b.id, token_hash: sha256(b.token) },
     ]);
-    expect(JSON.stringify(snapshot(wallet.db))).not.toContain(a.token);
-    expect(JSON.stringify(snapshot(wallet.db))).not.toContain(b.token);
+    expect(JSON.stringify(await snapshot(wallet.db))).not.toContain(a.token);
+    expect(JSON.stringify(await snapshot(wallet.db))).not.toContain(b.token);
   });
 
   it('rejects malformed JSON on POST /accounts with 400 and creates nothing', async () => {
     const response = await wallet.api.post('/accounts').type('json').send('{"name":').expect(400);
     expectError(response.body, 'validation_error');
-    expect(snapshot(wallet.db).accounts).toEqual([]);
+    expect((await snapshot(wallet.db)).accounts).toEqual([]);
   });
 });
 
@@ -110,9 +110,9 @@ describe('the token is never returned again', () => {
 
     for (const text of bodies) for (const token of tokens) expect(text).not.toContain(token);
     expect(bodies.join('')).not.toContain(UNKNOWN_TOKEN);
-    const stored = JSON.stringify(snapshot(db));
+    const stored = JSON.stringify(await snapshot(db));
     for (const token of tokens) expect(stored).not.toContain(token);
-    for (const row of db.prepare('SELECT response_json FROM idempotency_keys').all() as { response_json: string }[]) {
+    for (const row of await rows<{ response_json: string }>(db, 'SELECT response_json FROM idempotency_keys')) {
       expect(row.response_json).not.toMatch(/token/i);
     }
   });
@@ -135,7 +135,7 @@ describe('401 on every protected route', () => {
     const a = await account(api);
     const b = await account(api);
     await deposit(api, a.id, 1_000);
-    const before = snapshot(db);
+    const before = await snapshot(db);
     const messages = new Set<string>();
 
     for (const [, call] of protectedRoutes(api, b.id)) {
@@ -144,13 +144,13 @@ describe('401 on every protected route', () => {
       messages.add(response.body.message);
     }
     expect(messages.size).toBe(1);
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 
   it('returns 401 for a missing or bad token even when the ID, key or body would also be invalid', async () => {
     const { api, db } = wallet;
     const a = await account(api);
-    const before = snapshot(db);
+    const before = await snapshot(db);
     for (const header of [undefined, `Bearer ${UNKNOWN_TOKEN}`]) {
       const set = (request: Test) => header === undefined ? request : request.set('Authorization', header);
       expectUnauthorized(await set(api.post('/accounts/abc/deposit').send({ amount: -1 })));
@@ -160,7 +160,7 @@ describe('401 on every protected route', () => {
       expectUnauthorized(await set(api.get('/accounts/abc/transfers')));
       expectUnauthorized(await set(api.get(`/accounts/${a.id + 99}`)));
     }
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 });
 
@@ -170,7 +170,7 @@ describe('403 for another account\'s token', () => {
     const a = await account(api);
     const b = await account(api);
     await deposit(api, a.id, 1_000);
-    const before = snapshot(db);
+    const before = await snapshot(db);
 
     // b's token acts on a's account; for the transfer, a is the sender.
     for (const [, call] of protectedRoutes(api, b.id)) {
@@ -179,7 +179,7 @@ describe('403 for another account\'s token', () => {
       expect(response.headers['www-authenticate']).toBeUndefined();
       expectError(response.body, 'forbidden');
     }
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 
   it('returns 403, not 404, for a valid token acting on a nonexistent account ID', async () => {
@@ -187,14 +187,14 @@ describe('403 for another account\'s token', () => {
     const a = await account(api);
     const b = await account(api);
     const missing = Math.max(a.id, b.id) + 100;
-    const before = snapshot(db);
+    const before = await snapshot(db);
 
     for (const [, call] of protectedRoutes(api, b.id)) {
       const response = await call(missing, bearer(a.id));
       expect(response.status).toBe(403);
       expectError(response.body, 'forbidden');
     }
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 
   it('checks the path ID (400) before ownership, and the body and key (400) before ownership on transfers', async () => {
@@ -245,11 +245,11 @@ describe('owner success paths', () => {
     const a = await account(api);
     const b = await account(api);
     await deposit(api, a.id, 1_000);
-    const before = snapshot(db);
+    const before = await snapshot(db);
 
     const response = await transfer(api, { from: a.id, to: b.id, amount: 100 }, key(), bearer(b.id)).expect(403);
     expectError(response.body, 'forbidden');
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 });
 
@@ -334,11 +334,11 @@ describe('idempotency with auth', () => {
     const send = () => api.post(`/accounts/${a.id}/deposit`).set('Authorization', bearer(a.id))
       .set('Idempotency-Key', idempotencyKey).send({ amount: 500 });
     const first = await send().expect(200);
-    const afterFirst = snapshot(db);
+    const afterFirst = await snapshot(db);
 
     const replay = await send().expect(200);
     expect(replay.body).toEqual(first.body);
-    expect(snapshot(db)).toEqual(afterFirst);
+    expect(await snapshot(db)).toEqual(afterFirst);
     expect(await balance(api, a.id)).toBe(500);
   });
 
@@ -350,11 +350,11 @@ describe('idempotency with auth', () => {
     const idempotencyKey = key();
     const body = { from: a.id, to: b.id, amount: 400 };
     const first = await transfer(api, body, idempotencyKey).expect(TRANSFER_CREATED);
-    const afterFirst = snapshot(db);
+    const afterFirst = await snapshot(db);
 
     const replay = await transfer(api, body, idempotencyKey).expect(TRANSFER_CREATED);
     expect(replay.body).toEqual(first.body);
-    expect(snapshot(db)).toEqual(afterFirst);
+    expect(await snapshot(db)).toEqual(afterFirst);
     expect(await balance(api, a.id)).toBe(600);
     expect(await balance(api, b.id)).toBe(400);
   });
@@ -367,14 +367,14 @@ describe('idempotency with auth', () => {
     const transferKey = key();
     await deposit(api, a.id, 1_000, depositKey);
     await transfer(api, { from: a.id, to: b.id, amount: 100 }, transferKey).expect(TRANSFER_CREATED);
-    const before = snapshot(db);
+    const before = await snapshot(db);
 
     const depositConflict = await api.post(`/accounts/${a.id}/deposit`).set('Authorization', bearer(a.id))
       .set('Idempotency-Key', depositKey).send({ amount: 1_001 }).expect(409);
     const transferConflict = await transfer(api, { from: a.id, to: b.id, amount: 101 }, transferKey).expect(409);
     expectError(depositConflict.body, 'idempotency_conflict');
     expectError(transferConflict.body, 'idempotency_conflict');
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 
   it('refuses a replay with another account\'s token (403) or no token (401) and moves nothing', async () => {
@@ -386,7 +386,7 @@ describe('idempotency with auth', () => {
     await deposit(api, a.id, 1_000, depositKey);
     const body = { from: a.id, to: b.id, amount: 400 };
     await transfer(api, body, transferKey).expect(TRANSFER_CREATED);
-    const before = snapshot(db);
+    const before = await snapshot(db);
 
     const replayDeposit = (authorization?: string) => {
       const request = api.post(`/accounts/${a.id}/deposit`).set('Idempotency-Key', depositKey).send({ amount: 1_000 });
@@ -397,7 +397,7 @@ describe('idempotency with auth', () => {
     expectError((await transfer(api, body, transferKey, bearer(b.id)).expect(403)).body, 'forbidden');
     expectUnauthorized(await api.post('/transfers').set('Idempotency-Key', transferKey).send(body));
 
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
     expect(await balance(api, a.id)).toBe(600);
     expect(await balance(api, b.id)).toBe(400);
   });
@@ -425,7 +425,7 @@ describe('auth runs before the JSON parser', () => {
   it('returns 401 for no token plus malformed or oversized JSON on deposit and transfers', async () => {
     const { api, db } = wallet;
     const a = await account(api);
-    const before = snapshot(db);
+    const before = await snapshot(db);
     const oversized = `{"amount":1${' '.repeat(11_000)}}`;
 
     for (const body of [malformed, oversized]) {
@@ -434,56 +434,53 @@ describe('auth runs before the JSON parser', () => {
       expectUnauthorized(await api.post('/transfers').set('Authorization', `Bearer ${UNKNOWN_TOKEN}`)
         .set('Idempotency-Key', key()).type('json').send(body));
     }
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 
   it('returns 400 for a valid token plus malformed JSON on deposit and transfers', async () => {
     const { api, db } = wallet;
     const a = await account(api);
-    const before = snapshot(db);
+    const before = await snapshot(db);
 
     expectError((await api.post(`/accounts/${a.id}/deposit`).set('Authorization', bearer(a.id))
       .set('Idempotency-Key', key()).type('json').send(malformed).expect(400)).body, 'validation_error');
     expectError((await api.post('/transfers').set('Authorization', bearer(a.id))
       .set('Idempotency-Key', key()).type('json').send('{"from":').expect(400)).body, 'validation_error');
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 });
 
 describe('schema version 1 databases', () => {
   it('are refused at startup with the unsupported-schema error, without modifying the file', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'wallet-v1-'));
+    const directory = tempDir('wallet-v1-');
+    const path = join(directory, 'v1.sqlite');
+    const old = createClient({ url: `file:${path}`, intMode: 'number' });
     try {
-      const path = join(directory, 'v1.sqlite');
-      const old = new Database(path);
-      old.exec(`
+      await old.executeMultiple(`
         CREATE TABLE accounts (
           id INTEGER PRIMARY KEY, name TEXT,
           balance_paise INTEGER NOT NULL DEFAULT 0 CHECK (balance_paise >= 0 AND balance_paise <= 1000000000),
           created_at TEXT NOT NULL
         );
         INSERT INTO accounts (name, balance_paise, created_at) VALUES ('Old', 500, '2026-01-01T00:00:00.000Z');
+        PRAGMA user_version = 1;
       `);
-      old.pragma('user_version = 1');
-      old.close();
-      const bytes = readFileSync(path);
-      const files = readdirSync(directory).sort();
-
-      const dbModulePath = '../src/db.ts';
-      const { openDatabase } = await import(/* @vite-ignore */ dbModulePath) as typeof import('../src/contracts.ts');
-      expect(() => openDatabase(path)).toThrow(`${path} has an unsupported schema`);
-
-      expect(readFileSync(path).equals(bytes)).toBe(true);
-      expect(readdirSync(directory).sort()).toEqual(files);
-      const check = new Database(path, { readonly: true });
-      try {
-        expect(check.pragma('user_version', { simple: true })).toBe(1);
-        expect(check.prepare('SELECT name, balance_paise FROM accounts').all()).toEqual([{ name: 'Old', balance_paise: 500 }]);
-      } finally {
-        check.close();
-      }
     } finally {
-      rmSync(directory, { recursive: true, force: true });
+      old.close();
+    }
+    const bytes = readFileSync(path);
+    const files = readdirSync(directory).sort();
+
+    await expect(openDatabase({ url: `file:${path}` }, { initialize: true })).rejects.toThrow(`${path} has an unsupported schema`);
+
+    expect(readFileSync(path).equals(bytes)).toBe(true);
+    expect(readdirSync(directory).sort()).toEqual(files);
+    const check = createClient({ url: `file:${path}`, intMode: 'number' });
+    try {
+      expect(await rows(check, 'PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+      expect(await rows(check, 'SELECT name, balance_paise FROM accounts')).toEqual([{ name: 'Old', balance_paise: 500 }]);
+    } finally {
+      check.close();
     }
   });
 });

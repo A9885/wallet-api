@@ -1,14 +1,13 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { createClient } from '@libsql/client';
+import { afterAll, describe, expect, it } from 'vitest';
 import type { TransferRequest } from '../src/contracts.ts';
 import type { WriterMessage } from './fixtures/wal-writer.ts';
 import {
-  account, balance, bearer, createWallet, deposit, expectAudit, expectError, key, snapshot, TRANSFER_CREATED,
+  account, balance, bearer, createWallet, deposit, expectAudit, expectError, key, rows, snapshot, tempDir, TRANSFER_CREATED,
 } from './support.ts';
 
 const writerEntry = fileURLToPath(new URL('./fixtures/wal-writer.ts', import.meta.url));
@@ -35,13 +34,12 @@ async function nextMessage<T extends WriterMessage['type']>(child: ChildProcess,
 }
 
 async function withWalWriters(run: (wallet: Wallet, writers: Writer[]) => Promise<void>) {
-  const directory = mkdtempSync(join(tmpdir(), 'wallet-writers-'));
-  const path = join(directory, 'test.sqlite');
+  const path = join(tempDir('wallet-writers-'), 'test.sqlite');
   const children: { child: ChildProcess; exited: Promise<void> }[] = [];
   let wallet: Wallet | undefined;
   try {
     wallet = await createWallet(undefined, path);
-    expect(wallet.db.pragma('journal_mode', { simple: true })).toBe('wal');
+    expect(await rows(wallet.db, 'PRAGMA journal_mode')).toEqual([{ journal_mode: 'wal' }]);
     const writers: Writer[] = [];
     for (let i = 0; i < 2; i++) {
       const child = fork(writerEntry, [path], {
@@ -70,16 +68,18 @@ async function withWalWriters(run: (wallet: Wallet, writers: Writer[]) => Promis
       }));
     } finally {
       wallet?.db.close();
-      rmSync(directory, { recursive: true, force: true });
     }
   }
 }
 
-async function raceTransfers(wallet: Wallet, writers: Writer[], transfers: PendingTransfer[]) {
-  wallet.db.exec('BEGIN IMMEDIATE');
-  const contention = Promise.all(writers.map(({ child }) => nextMessage(child, 'contention')));
-  const responses = Promise.all(transfers.map(async ({ body, idempotencyKey }, i) => {
-    const { origin } = writers[i % writers.length];
+/**
+ * A 503 `database_busy` is the documented answer when BEGIN stays busy after the repository's 3 attempts (separate
+ * clients cannot share the per-client queue). The money must not have moved; the client retries with the SAME key.
+ */
+const observed = { busy503: 0, requests: 0 };
+async function sendWithRetry(origin: string, body: TransferRequest, idempotencyKey: string) {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    observed.requests++;
     const response = await fetch(`${origin}/transfers`, {
       method: 'POST',
       headers: {
@@ -88,20 +88,40 @@ async function raceTransfers(wallet: Wallet, writers: Writer[], transfers: Pendi
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
-    return { status: response.status, body: await response.json() };
-  }));
+    const result = { status: response.status, body: await response.json() };
+    if (result.status !== 503) return result;
+    expectError(result.body, 'database_busy');
+    observed.busy503++;
+    await new Promise(resolve => setTimeout(resolve, 20 + Math.random() * 80));
+  }
+  throw new Error('Request still 503 database_busy after 25 retries with the same key');
+}
+
+async function raceTransfers(wallet: Wallet, writers: Writer[], transfers: PendingTransfer[]) {
+  // A third client holds the write lock (BEGIN IMMEDIATE) until both writers have seen it.
+  const locker = createClient({ url: wallet.url, intMode: 'number', timeout: 0 });
+  const lock = await locker.transaction('write');
+  const contention = Promise.all(writers.map(({ child }) => nextMessage(child, 'contention')));
+  const responses = Promise.all(transfers.map(({ body, idempotencyKey }, i) =>
+    sendWithRetry(writers[i % writers.length].origin, body, idempotencyKey)));
 
   try {
-    const observed = await Promise.race([
+    const seen = await Promise.race([
       contention,
       responses.then(() => { throw new Error('Transfers completed without observing the writer lock'); }),
     ]);
-    expect(observed.map(message => message.blocked)).toEqual([true, true]);
+    expect(seen.map(message => message.blocked)).toEqual([true, true]);
   } finally {
-    wallet.db.exec('ROLLBACK');
+    await lock.rollback();
+    lock.close();
+    locker.close();
   }
   return responses;
 }
+
+afterAll(() => {
+  console.info(`wal-concurrency: ${observed.busy503} of ${observed.requests} HTTP attempts were 503 database_busy (retried with the same key)`);
+});
 
 describe('concurrent transfers across independent WAL writers', () => {
   it('allows exactly five of ten simultaneous ₹100 transfers from a ₹500 wallet', async () => {
@@ -110,7 +130,7 @@ describe('concurrent transfers across independent WAL writers', () => {
       await deposit(wallet.api, from, 50_000);
       const recipients: number[] = [];
       for (let i = 0; i < 10; i++) recipients.push((await account(wallet.api)).id);
-      const before = snapshot(wallet.db);
+      const before = await snapshot(wallet.db);
 
       const results = await raceTransfers(wallet, writers, recipients.map(to => ({
         body: { from, to, amount: 10_000 },
@@ -126,7 +146,7 @@ describe('concurrent transfers across independent WAL writers', () => {
         if (result.status === 422) expectError(result.body, 'insufficient_funds');
         expect(recipientBalances[i]).toBe(result.status === TRANSFER_CREATED ? 10_000 : 0);
       }
-      const after = snapshot(wallet.db);
+      const after = await snapshot(wallet.db);
       expect(after.transfers).toHaveLength(before.transfers.length + 5);
       expect(after.ledger).toHaveLength(before.ledger.length + 10);
       expect(after.keys).toHaveLength(before.keys.length + 5);
@@ -139,7 +159,7 @@ describe('concurrent transfers across independent WAL writers', () => {
       const { id: from } = await account(wallet.api);
       const { id: to } = await account(wallet.api);
       await deposit(wallet.api, from, 50_000);
-      const before = snapshot(wallet.db);
+      const before = await snapshot(wallet.db);
       const idempotencyKey = key();
       const body = { from, to, amount: 10_000 };
 
@@ -153,7 +173,7 @@ describe('concurrent transfers across independent WAL writers', () => {
         transaction_id: expect.stringMatching(/^TXN-/), from_balance: 40_000, to_balance: 10_000,
       });
       for (const result of results) expect(result).toEqual({ status: TRANSFER_CREATED, body: first.body });
-      const after = snapshot(wallet.db);
+      const after = await snapshot(wallet.db);
       expect(after.transfers).toHaveLength(before.transfers.length + 1);
       expect(after.ledger).toHaveLength(before.ledger.length + 2);
       expect(after.keys).toHaveLength(before.keys.length + 1);
