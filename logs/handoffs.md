@@ -2088,3 +2088,93 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commits and diff stat match (README.md +29/-4 plus the log entry); README diff read; no Turso URL, token pattern or vercel.app address in the README; the agent's verify output not re-run before merge. The deployment observations come from the coordinator's session and were not re-run by the Docs agent. Not verified: the Vercel deployment working end to end.
 Approved by: Anjan (approved in chat: "Approve, merge, push")
+
+## [2026-12-01 15:16 IST] UI Builder – unlock an existing account with a saved token
+Branch / Commit: `codex/wallet-token-unlock`, `30d0ba7`
+Claims: The locked account screen accepts a saved token and verifies ownership through the existing account endpoint before storing it in `sessionStorage`. A wrong-account token is rejected. A successful unlock survives a reload in the same tab. The URL stays account-ID-only. The new screen points visitors to account creation.
+Files changed (git diff --stat main, before this handoff):
+```
+ web/src/App.tsx           |  3 ++-
+ web/src/UnlockAccount.tsx | 54 +++++++++++++++++++++++++++++++++++++++++++++++
+ web/src/api.ts            | 14 ++++++------
+ web/src/tokens.ts         |  5 ++++-
+ 4 files changed, 67 insertions(+), 9 deletions(-)
+```
+Commands run and real output:
+- `git worktree add -b codex/wallet-token-unlock /private/tmp/wallet-token-unlock main`
+```
+Preparing worktree (new branch 'codex/wallet-token-unlock')
+HEAD is now at f5ab5f1 Docs: record review and approval of the README Turso status step
+```
+- Both dependency symlinks and `git diff --cached --check` exited 0 with no output.
+- `npm --prefix web run build`
+```
+> wallet-web@0.0.0 build
+> tsc -b && vite build
+
+vite v7.3.8 building client environment for production...
+transforming...
+✓ 44 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.45 kB │ gzip:  0.28 kB
+dist/assets/index-CYZ2_Ps6.css   12.85 kB │ gzip:  3.62 kB
+dist/assets/index-o29r-J5c.js   247.20 kB │ gzip:  77.27 kB
+✓ built in 279ms
+```
+- `npm start` with a disposable `WALLET_DB` and `PORT=3000`
+```
+> start
+> tsx src/server.ts
+
+listen EADDRINUSE: address already in use 127.0.0.1:3000
+```
+- `npm start` with a different disposable `WALLET_DB` and `PORT=3087`
+```
+> start
+> tsx src/server.ts
+
+Wallet API listening at http://127.0.0.1:3087
+```
+- `npm --prefix web run dev -- --host 127.0.0.1 --port 5187 --strictPort --config /private/tmp/wallet-token-unlock-vite.mjs`
+```
+> wallet-web@0.0.0 dev
+> vite --host 127.0.0.1 --port 5187 --strictPort --config /private/tmp/wallet-token-unlock-vite.mjs
+
+  VITE v7.3.8  ready in 115 ms
+
+  ➜  Local:   http://127.0.0.1:5187/
+```
+- Chrome smoke test against the disposable database, creating fixtures and verifying the unlock flow in a separate tab
+```
+{ created: 2, tokenShapesMatch: true }
+{
+  malformed: true,
+  wrongOwnerRejected: true,
+  unlocked: true,
+  persisted: true,
+  locationHasOnlyAccountId: true
+}
+```
+- `git commit -m 'Let wallet users unlock accounts with a saved token'`
+```
+[codex/wallet-token-unlock 30d0ba7] Let wallet users unlock accounts with a saved token
+ 4 files changed, 67 insertions(+), 9 deletions(-)
+ create mode 100644 web/src/UnlockAccount.tsx
+```
+- `npm run verify -- --role ui_builder`, rerun after the code commit
+```
+> verify
+> node scripts/verify.mjs --role ui_builder
+
+PASS  typecheck
+PASS  tests — 295 passed (baseline 295)
+PASS  scope (ui_builder)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+Assumptions / not verified: Chrome smoke test used a fresh tab on loopback. Production deployment, blocked session storage, and other browsers were not exercised. The user needs the original token to unlock an existing account.
+QA gate: PASS
+Review: ACCEPTED – Reviewer verified both commits, the four-file UI diff against main, and 295 passing tests across 14 files in a fresh npm test run. No actionable issues.
+Approved by: Anjan (approved in chat: "Approve, merge and deploy")

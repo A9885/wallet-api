@@ -14,7 +14,10 @@ function read(): Record<string, string> {
 function write(m: Record<string, string>) {
   try {
     sessionStorage.setItem(KEY, JSON.stringify(m));
-  } catch { /* storage unavailable */ }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export const getToken = (id: number): string | undefined => {

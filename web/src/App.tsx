@@ -4,6 +4,7 @@ import Panel from './Panel';
 import Sidebar from './Sidebar';
 import { getToken, heldIds } from './tokens';
 import TokenNotice from './TokenNotice';
+import UnlockAccount from './UnlockAccount';
 import type { Account, Audit } from './types';
 
 /** Reads ?account=N; anything that is not a positive integer counts as "none". */
@@ -118,7 +119,7 @@ export default function App() {
         {accounts?.length === 0 && <p className="muted">Create your first account</p>}
         {newToken && <TokenNotice token={newToken} onClose={() => setNewToken(null)} />}
         {account && !getToken(account.id) && (
-          <p className="card muted" role="status">This account's token isn't available in this browser</p>
+          <UnlockAccount key={account.id} id={account.id} onUnlocked={() => done('Account unlocked')} />
         )}
         {account && getToken(account.id) && (
           <Panel key={account.id} account={account} accounts={accounts ?? []} version={version} onDone={done} />
