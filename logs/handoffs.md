@@ -1187,3 +1187,56 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commits and diff stat match; full suite re-run 12 files, 171 tests passed. Mutation check by the coordinator (changes reverted): owner check disabled -> 9 tests fail; token parser accepting garbage -> 4 tests fail (this corrects the 'not mutation-checked' note above). Existing-test edits read: only Authorization headers added, plus one adapted assertion (valid token acting for a nonexistent sender: 404 -> 403 per plan, 403 before 404), accepted by the user. Not covered: repeated Authorization header; 401-beats-404 on history only tested without a token.
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01] Docs – README for per-account token authentication
+Branch / Commit: agent/auth-docs / a1fa900 (README); entry committed after it
+Claims:
+- README.md only. New "Authentication" section: token from `POST /accounts` (`{account, token}`, 43-char base64url, shown once, only SHA-256 stored, no recovery/expiry/rotation, creation not idempotent), `Authorization: Bearer`, route/token table, 401 (`WWW-Authenticate: Bearer`) vs 403, order of checks (auth before JSON parsing, 403 before 404), `GET /accounts` public vs own entry, and that `GET /transfers/:reference` and `GET /audit` stay open for the local demo (reference reveals sender, recipient, amount).
+- "Try the API" rewritten to capture each token from `POST /accounts` and send the bearer header on deposit, transfer, and reads; idempotency retry kept; added 401, 403, and public-list examples.
+- Schema version 2 and refusal of pre-auth databases documented; test count updated to 171 in 12 files; "no authentication" statements replaced in "Managing risk" and "Known limitations" with the remaining risks (open audit/lookup, sessionStorage and plain HTTP, no rate limit/lockout/rotation/revocation, lost token, trusted deposits, unsafe for autonomous agents holding tokens).
+- "Running the UI" describes sessionStorage tokens, show-once, and the "This account's token isn't available in this browser" message, as specified.
+Files changed (git diff --stat feature/auth):
+```
+ README.md | 72 ++++++++++++++++++++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 58 insertions(+), 14 deletions(-)
+```
+Commands run and real output:
+Fresh temp DB, `WALLET_DB=<mktemp>/w.db PORT=3101 npx tsx src/server.ts`; both README code blocks were extracted from README.md and run unmodified (`bash -e`), bearer tokens masked here only:
+```
+{"id":1,"balance":50000,"transaction_id":"TXN-01M8R532X30ACMVB162H576SDP"}
+{"from_balance":30000,"to_balance":20000,"transaction_id":"TXN-01M8R532XVQNBWQ4TAR4ZSDDWN"}
+{"from_balance":30000,"to_balance":20000,"transaction_id":"TXN-01M8R532XVQNBWQ4TAR4ZSDDWN"}
+{"id":1,"name":"Alice","balance":30000,"created_at":"2026-12-01T06:36:20.153Z"}
+[{"transaction_id":"TXN-01M8R532XVQNBWQ4TAR4ZSDDWN","created_at":"2026-12-01T06:36:20.283Z","type":"TRANSFER","from":1,"to":2,"amount":20000,"direction":"received"}]
+{"transaction_id":"TXN-01M8R532XVQNBWQ4TAR4ZSDDWN","type":"TRANSFER","from_id":1,"to_id":2,"amount_paise":20000,"created_at":"2026-12-01T06:36:20.283Z"}
+{"total_balance_paise":"50000","total_deposited_paise":"50000","transfer_ledger_sum_paise":"0","transfer_ledger_mismatch_count":0,"account_balance_mismatch_count":0,"negative_balance_count":0,"ok":true}
+HTTP/1.1 401 Unauthorized
+WWW-Authenticate: Bearer
+{"error":"unauthorized","message":"Valid bearer token required"}
+HTTP/1.1 403 Forbidden
+{"error":"forbidden","message":"Token does not grant access to this account"}
+[{"id":1,"name":"Alice"},{"id":2,"name":"Bob"}]
+```
+(Output lines are concatenated without newlines by curl; headers trimmed to the relevant ones.) Server killed by PID and temp dir deleted.
+`npm run verify -- --role docs --base feature/auth`:
+```
+> verify
+> node scripts/verify.mjs --role docs --base feature/auth
+
+PASS  typecheck
+PASS  tests — 171 passed (baseline 171)
+PASS  scope (docs)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+`logs/test-baseline.txt` already 171; unchanged.
+Assumptions / not verified:
+- The UI description (sessionStorage, show-once, "This account's token isn't available in this browser") follows the spec only; not verified against the built UI, which is changing in parallel. `cd web && npm run dev` was not run.
+- Startup refusal of a pre-auth database is documented from plan.md and the tester's passing test; not run by hand against a real old `wallet.db`.
+- AGENTS.md still says authentication is out of scope; not edited (not assigned). It needs a separate assignment.
+- The 401-before-JSON-parsing and 403-before-404 order statements come from plan.md and the passing auth tests, not from hand-run curl.
+- "256-bit token size" guessing remark is arithmetic from 32 random bytes, not tested.
+QA gate: PASS
+Review:
+Approved by:
