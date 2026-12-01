@@ -953,4 +953,4 @@ Assumptions / not verified:
 - The existing `wallet.db` will be refused by the new schema; not tested yet.
 QA gate: FAIL (typecheck, expected: contract ahead of implementation)
 Review: NOT REVIEWED
-Approved by:
+Approved by: Anjan (approved in chat: "Approve as written" — contract and plan only; the typecheck failure is expected until Builders A, C and the Tester land; AGENTS.md left unchanged)
