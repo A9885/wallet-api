@@ -4,7 +4,7 @@
     "planner": ["plan.md", "src/contracts.ts"],
     "builder_a": ["src/db.ts", "src/repository/"],
     "builder_b": ["src/validation/", "src/errors.ts"],
-    "builder_c": ["src/services/", "src/routes/", "src/app.ts", "src/server.ts", "scripts/", "package.json", "tsconfig.json", "logs/test-baseline.txt"],
+    "builder_c": ["src/services/", "src/routes/", "src/app.ts", "src/server.ts", "scripts/", "package.json", "vercel.json", "tsconfig.json", "logs/test-baseline.txt"],
     "tester": ["tests/"],
     "docs": ["README.md"],
     "ui_builder": ["web/"],

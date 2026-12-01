@@ -1285,3 +1285,50 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commits and diff stat match (README.md +58/-14 plus the log entry); Authentication section read against plan.md and contracts.ts and matches; curl results are the Docs agent's, not re-run by the coordinator. AGENTS.md left unchanged (still says authentication is out of scope; not assigned).
 Approved by: Anjan (approved in chat: "Approve both, merge")
+
+## [2026-12-01 12:20] Builder C – Vercel multi-service deploy config (demo only)
+Branch / Commit: agent/vercel-api / 729e952 (this log entry is committed separately after it)
+Claims:
+- src/app.ts mounts one router instance at `/api` and then `/` (the router ends in a 404 catch-all, so `/api` must come first or it swallows `/api/...`). Auth-before-parser, error middleware and `createApp(db, options)` unchanged.
+- src/server.ts: with `VERCEL` set, default-exports the app opened at `WALLET_DB ?? /tmp/wallet.db` and does not listen; otherwise behaves as before (loopback listener, PORT validation, WALLET_DB default). Demo-only/ephemeral-filesystem comment and a `ponytail:` ceiling comment (hosted DB) added. Off Vercel the default export is `undefined`.
+- vercel.json added exactly as assigned (services app + web, two rewrites, no bindings, no build keys).
+- scripts/ownership.json: "vercel.json" added to builder_c. AGENTS.md role table NOT changed (edit not assigned); it should be updated separately.
+Files changed (git diff --stat feature/vercel):
+```
+ scripts/ownership.json |  2 +-
+ src/app.ts             |  6 +++++-
+ src/server.ts          | 48 ++++++++++++++++++++++++++++--------------------
+ vercel.json            | 11 +++++++++++
+ 4 files changed, 45 insertions(+), 22 deletions(-)
+```
+Commands run and real output:
+`npm run verify -- --role builder_c --base feature/vercel`:
+```
+> verify
+> node scripts/verify.mjs --role builder_c --base feature/vercel
+
+PASS  typecheck
+PASS  tests — 171 passed (baseline 171)
+PASS  scope (builder_c)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+(a) `WALLET_DB=<temp> PORT=3300 npx tsx src/server.ts`: "Wallet API listening at http://127.0.0.1:3300"; POST /accounts -> 201; POST /api/accounts -> 201; GET /api/audit -> 200. Killed by PID, port 3300 free, temp db deleted.
+(b) throwaway supertest script outside the repo, `VERCEL=1 WALLET_DB=<temp>`, import of src/server.ts:
+```
+type function function
+POST /api/accounts 201
+deposit no token 401
+GET account no token 401
+GET /api/audit 200
+```
+Script and temp db deleted. (An earlier run, before the mount-order fix, returned 404 on /api paths; fixed by mounting `/api` first.)
+Assumptions / not verified:
+- Vercel build, deploy, runtime behaviour and /tmp semantics were NOT tested. `vercel` CLI is not installed; nothing deployed or installed.
+- vercel.json keys follow the coordinator's stated Vercel docs facts; not validated against the schema or the CLI.
+- web/ build under Vercel (framework vite, root web) not run.
+- AGENTS.md still lists scripts/ownership.json-only change for vercel.json; table not edited.
+QA gate: PASS
+Review:
+Approved by:
