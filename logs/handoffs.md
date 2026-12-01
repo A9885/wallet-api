@@ -1064,3 +1064,36 @@ Assumptions / not verified:
 QA gate: FAIL (typecheck, caused by other roles' files as listed)
 Review: ACCEPTED – coordinator re-check: commits and `git diff --stat feature/auth` match the claims; `npx vitest run src/validation` re-run:  3 files, 71 tests passed. Gate is red only from other roles' files (Builder C routes, Tester tests/); not a fully verified step until those land.
 Approved by: Anjan (approved in chat: "Approve both")
+
+## [2026-12-01] Builder C – auth routes
+Branch / Commit: agent/auth-routes / 6480458 (code); handoff entry committed after it
+Claims:
+- `POST /accounts` generates a token (`generateToken`), stores only `hashToken(token)` via `createAccount(name, createdAt, tokenHash)`, and returns 201 `{account, token}`. The token appears only in that response.
+- `requireAuth` plus `assertOwner` on deposit, `GET /accounts/:id` and `GET /accounts/:id/transfers` (ID validated first, 403 before body/key/404). `POST /transfers`: auth, then body and key validation, then `assertOwner(from)`, then the unchanged service call.
+- `GET /accounts` uses `optionalAuth`; entries are `{id, name}` except the caller's own full entry. `GET /transfers/:transactionId` and `GET /audit` stay open.
+- Only `src/routes/index.ts` changed. Services, transaction order, `applyMovement()` and idempotency are untouched.
+Files changed (git diff --stat feature/auth, code commit):
+ src/routes/index.ts | 32 +++++++++++++++++++++-----------
+ 1 file changed, 21 insertions(+), 11 deletions(-)
+Commands run and real output:
+`npm run verify -- --role builder_c --base feature/auth` (after commit):
+```
+> verify
+> node scripts/verify.mjs --role builder_c --base feature/auth
+PASS  typecheck
+FAIL  tests — 31 failed
+PASS  scope (builder_c)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: tests
+```
+`npx vitest run`: Test Files 5 failed | 6 passed (11); Tests 31 failed | 106 passed (137). Failing files: tests/wallet.integration.test.ts (22), tests/concurrency.integration.test.ts (3), tests/crash.integration.test.ts (3), tests/wal-concurrency.integration.test.ts (2), src/repository/__tests__/audit.test.ts (1, Builder A's file). All fail because they use the old POST /accounts shape (no `token`, body is not `{account, token}`) and send no Authorization header, so they get 401.
+Throwaway supertest smoke (deleted, not committed) on an in-memory DB passed: 401 without token, 400 bad path ID, 403 on another account's path and on a nonexistent ID, deposit 200 and replay with the same token returns the same body, transfer 403 when `from` is not the caller, 201 as owner, GET 403 for non-owner, GET /accounts shows the balance only on the caller's entry, /audit open, token absent from the deposit response.
+Assumptions / not verified:
+- QA gate is red only on tests that predate auth; Tester must update them (and Builder A's `src/repository/__tests__/audit.test.ts`, which calls the deposit route without a token).
+- Token never logged: no logging code exists in routes; not otherwise audited. Token absence from error bodies was not tested.
+- Order of checks for malformed JSON on deposit: the body is parsed by express before auth, so a 400 for malformed/oversized JSON can precede 401. Not changed (app.ts untouched) and not tested.
+- `src/server.ts` and `src/app.ts` needed no changes.
+QA gate: FAIL (tests, expected: old-shape tests)
+Review:
+Approved by:
