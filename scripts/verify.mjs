@@ -80,7 +80,7 @@ function checks(role, base = 'main') {
       const changed = [
         ...lines(sh('git', ['diff', '--name-only', base])),
         ...lines(sh('git', ['ls-files', '--others', '--exclude-standard'])),
-      ].filter((f) => !f.startsWith('node_modules/'));
+      ].filter((f) => !f.startsWith('node_modules'));
       const bad = outsideScope([...new Set(changed)], role, map);
       add(`scope (${role})`, bad.length === 0, bad.join(', '));
     } catch (e) {
