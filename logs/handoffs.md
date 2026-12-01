@@ -1384,6 +1384,28 @@ Commands run and real output:
 PASS  typecheck
 PASS  tests — 171 passed (baseline 171)
 PASS  scope (docs)
+
+## [2026-12-01 14:00] Builder C – Vercel build fix (buildCommand, allowScripts)
+Branch / Commit: agent/vercel-build-fix / 4985341 (this log entry is committed separately after it)
+Claims:
+- vercel.json: added `"buildCommand": "npm run typecheck"` inside the `app` service only. Nothing else changed.
+- package.json: added top-level `"allowScripts": { "better-sqlite3": true }` (documented npm field, see Assumptions). esbuild left unapproved.
+- Local check in a fresh copy of the committed files (no node_modules): `npm ci` installed 145 packages; `new (require('better-sqlite3'))(':memory:')` worked; `npm run typecheck` and `npm test` passed (171).
+Files changed (git diff --stat cde32cd):
+```
+ package.json | 3 +++
+ vercel.json  | 2 +-
+ 2 files changed, 4 insertions(+), 1 deletion(-)
+```
+Commands run and real output:
+`npm run verify -- --role builder_c --base cde32cd` (local `main` is stale at 9437378; the worktree was cut from cde32cd, so the default base `main` falsely flags README.md and logs/handoffs.md):
+```
+> verify
+> node scripts/verify.mjs --role builder_c --base cde32cd
+
+PASS  typecheck
+PASS  tests — 171 passed (baseline 171)
+PASS  scope (builder_c)
 PASS  no tracked db/.env files
 PASS  no secret patterns
 VERIFY PASS
@@ -1394,3 +1416,12 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: README.md diff read (+5/-3, three assigned fixes only; Vercel "Not verified" paragraph and the token-handling sentence untouched as instructed); verify output is the Docs agent's, re-run by the coordinator after the merge. Not covered: any real Vercel deployment (the first deploy failed in the app service; fix is a separate step).
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+- The fix is NOT verified on Vercel. That `buildCommand` makes @vercel/backends skip its own type check is a HYPOTHESIS (from a model summary of its source, not verbatim). No deploy was run and vercel was not called.
+- Whether Vercel's npm honours `allowScripts` is unverified. Local npm is 11.9.0, which has no `install-scripts` command and ignores the field, so the local `npm ci` run does not prove the field works (scripts simply ran). The format comes from the npm v12 docs (docs.npmjs.com/cli/v12/commands/npm-install-scripts: `allowScripts` in package.json; entries are `pkg@version` pinned or name-only; `true` allows, `false` denies). Name-only chosen so a version bump does not silently skip the native build; the docs-default pinned form would be `"better-sqlite3@13.2.0": true`. The exact entry format was not run through `npm install-scripts approve` (command unavailable locally).
+- Whether Vercel needs esbuild's postinstall is unknown; it is only reached through tsx/vitest (dev tools), so it was not approved.
+- `npm run typecheck` as buildCommand runs `tsc --noEmit` only, with no output step; whether @vercel/backends still bundles the entrypoint afterwards is unknown.
+- Alternative (not done): pin typescript to 5.x so Vercel's JS-API type check works; changes a dependency version, needs approval.
+QA gate: PASS
+Review:
+Approved by:

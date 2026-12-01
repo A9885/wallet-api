@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "app": { "root": ".", "framework": "express", "entrypoint": "src/server.ts" },
+    "app": { "root": ".", "framework": "express", "entrypoint": "src/server.ts", "buildCommand": "npm run typecheck" },
     "web": { "root": "web", "framework": "vite" }
   },
   "rewrites": [
