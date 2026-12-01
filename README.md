@@ -1,6 +1,6 @@
 # Wallet API
 
-A local TypeScript and SQLite API for depositing and transferring money in integer paise.
+A TypeScript and SQLite API, built to run locally, for depositing and transferring money in integer paise.
 
 ## Run and test
 
@@ -30,7 +30,7 @@ Every account has its own bearer token.
 
 **Order of checks.** Authentication runs first, before the JSON body is parsed, so a request without a valid token gets `401` even if its body is malformed or oversized. Then come the path ID check (`400`) and the ownership check (`403`) for path routes, or the body and key checks (`400`) and then the ownership check for `POST /transfers`. Only after that do `404`, `409`, and `422` apply. Ownership is decided before the account is looked up, so a valid token gets `403` for any other ID, whether or not that account exists, and cannot be used to find out which IDs exist. Idempotent replays also need the owner's token.
 
-**Open routes.** `GET /transfers/:reference` and `GET /audit` need no token because this is a local demo. Anyone who can reach the server can read the audit totals, and anyone who has a transaction reference can read its sender, recipient, and amount. Do not expose this server beyond loopback.
+**Open routes.** `GET /transfers/:reference` and `GET /audit` need no token because this is a local demo. Anyone who can reach the server can read the audit totals, and anyone who has a transaction reference can read its sender, recipient, and amount. Do not expose this server beyond loopback. (The Vercel demo below does expose it; see that section.)
 
 ## Try the API
 
@@ -89,6 +89,17 @@ The transfer leaves Alice with 30,000 paise and Bob with 20,000. On a fresh data
 
 Start the API with `npm start`, then in another terminal run `cd web && npm install && npm run dev` and open the printed URL (default `http://localhost:5173`). The UI keeps the token of each account it creates in `sessionStorage` for the life of the browser tab and sends it as the bearer header. It shows the token once, at creation. An account created elsewhere (for example with curl, or in another tab or browser) is listed by name, but the UI cannot act for it and shows "This account's token isn't available in this browser". Closing the tab discards the stored tokens. The dev server proxies `/api/*` to `http://127.0.0.1:3000`, so the browser makes no cross-origin calls. Run `npm run build` in `web/` to type-check and produce a static build in `web/dist`.
 
+## Deploying on Vercel (demo only)
+
+`vercel.json` defines two services: `app` (the Express API, entry `src/server.ts`) and `web` (the Vite UI, root `web`, framework slug `vite`). Public rewrites send `/api/*` to `app` and everything else to `web`. There are no bindings, because the browser calls `/api` itself.
+
+- **Routes.** The API serves its routes at both `/` and `/api`. Vercel keeps the original path, so `/api/accounts` is served as is; the local Vite dev proxy strips `/api` instead.
+- **Startup.** When the `VERCEL` environment variable is set, `src/server.ts` default-exports the app and does not listen. The database is `WALLET_DB`, or `/tmp/wallet.db` if that is unset.
+
+**Warning: demo only.** Vercel's filesystem is ephemeral and per-instance, so balances can reset on a cold start and can differ between instances. The wallet was designed for one process and one SQLite file, and production deployment is out of scope, so this is not safe for real money. A hosted database is the upgrade path. The risks under Known limitations still apply: tokens sit in `sessionStorage`, and `GET /audit` and `GET /transfers/:reference` are open, so `/audit` would be public on the internet.
+
+**Not verified.** The Vercel build and deploy, the `/tmp` behaviour, the `vite` framework slug, and `vercel.json` against the schema were not checked. `vercel dev` was not run because the CLI is not installed here.
+
 ## Design decisions
 
 - Amounts are positive integers in paise, capped at 100,000,000 per deposit or transfer. A balance is capped at 1,000,000,000 paise. Conditional updates enforce both the debit floor and the credit cap, with SQLite constraints as a backstop.
@@ -101,7 +112,7 @@ Per-account bearer tokens protect balances, transaction history, and money movem
 
 > Every safety rule is enforced by the API and database, so a buggy or manipulated caller – human or AI agent – cannot bypass it.
 
-The server binds to loopback. Idempotency keys older than 24 hours are deleted at startup, after which they can be used again. Before production use, verify deposits through a trusted payment source, protect `/audit` and transaction lookups, and add the token handling listed under known limitations. The next change would be a backup and restore procedure with a tested recovery drill.
+Run locally, the server binds to loopback. Idempotency keys older than 24 hours are deleted at startup, after which they can be used again. Before production use, verify deposits through a trusted payment source, protect `/audit` and transaction lookups, and add the token handling listed under known limitations. The next change would be a backup and restore procedure with a tested recovery drill.
 
 ## Known limitations
 
