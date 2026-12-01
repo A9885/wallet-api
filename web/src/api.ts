@@ -12,28 +12,28 @@ export class NetworkError extends Error {}
 export async function api<T>(
   method: 'GET' | 'POST',
   path: string,
-  opts: { body?: unknown; key?: string; auth?: number } = {},
+  opts: { body?: unknown; key?: string; auth?: number | string } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   if (opts.key) headers['Idempotency-Key'] = opts.key;
-  if (opts.auth !== undefined) {
-    const t = getToken(opts.auth);
-    if (!t) throw new ApiError(401, 'unauthorized', 'No token');
-    headers.Authorization = `Bearer ${t}`;
-  }
+  const accountId = typeof opts.auth === 'number' ? opts.auth : undefined;
+  const token = accountId === undefined ? opts.auth : getToken(accountId);
+  if (accountId !== undefined && !token) throw new ApiError(401, 'unauthorized', 'No token');
+  if (token) headers.Authorization = `Bearer ${token}`;
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method,
       headers,
+      cache: token ? 'no-store' : undefined,
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
     });
   } catch {
     throw new NetworkError("Couldn't reach the server");
   }
   const data = await res.json().catch(() => null);
-  if (res.status === 401 && opts.auth !== undefined) dropToken(opts.auth);
+  if (res.status === 401 && accountId !== undefined && getToken(accountId) === token) dropToken(accountId);
   if (!res.ok) throw new ApiError(res.status, data?.error ?? 'error', data?.message ?? 'Request failed');
   return data as T;
 }
