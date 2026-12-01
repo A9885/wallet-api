@@ -2036,3 +2036,29 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commit and diff match (tests/hosted.integration.test.ts, 2 insertions, 5 deletions; it.fails -> it, assertions unchanged); full suite re-run: 14 files, 295 passed; typecheck PASS. The concurrent db:init SQLITE_BUSY finding stays open and is to be documented, not fixed. Not verified: anything remote or on Vercel.
 Approved by: Anjan (approved in chat: "Approve, merge")
+
+## [2026-12-01] Docs – README for the hosted Turso database
+Branch / Commit: agent/hosted-docs / 3a0ad9f (README.md; this entry committed after)
+Claims:
+- README.md updated: libSQL storage and local `WALLET_DB` behaviour, v1/v2 files refused (schema 3, `schema_meta`), 295 tests in 14 files on temp local files; new "Hosted database (Turso)" section (env names as placeholders, config rules, user setup steps, `db:init` not in parallel, 503 `database_busy` when uninitialised, old /tmp demo accounts discarded); Vercel section rewritten (no /tmp claims, still a demo, round trips from the plan); Design decisions, Managing risk and Known limitations corrected; new "Not verified" list. Sources: plan.md, src/contracts.ts, src/db.ts, src/server.ts, scripts/db-init.ts, package.json, vercel.json and the hosted-db handoff entries.
+Files changed (git diff --stat feature/hosted-db, before this entry):
+```
+ README.md | 60 +++++++++++++++++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 49 insertions(+), 11 deletions(-)
+```
+Commands run and real output:
+- `npm run verify -- --role docs --base feature/hosted-db`:
+```
+PASS  typecheck
+PASS  tests — 295 passed (baseline 295)
+PASS  scope (docs)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY PASS
+```
+Assumptions / not verified:
+- AGENTS.md is stale against this change (better-sqlite3, synchronous BEGIN IMMEDIATE, busy_timeout=5000, in-memory tests, /tmp); not edited per instructions. README says local busy timeout is 0 (Builder A finding, user-approved).
+- The README's ~9 / ~13 round trips come from plan.md, not measured. All remote behaviour, the Vercel build and runtime, the vite slug and the buildCommand typecheck are unverified. Commands and paths (`npm run db:init`, scripts/db-init.ts, env names) were checked by reading package.json, scripts/db-init.ts and src/db.ts, not run against Turso.
+QA gate: PASS
+Review:
+Approved by:
