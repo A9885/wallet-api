@@ -1361,5 +1361,5 @@ Assumptions / not verified:
 - Statements come from reading vercel.json, src/app.ts, src/server.ts and the Vercel handoff entry only.
 - "Known limitations" line about plain HTTP on loopback left unchanged (still true locally); AGENTS.md not edited.
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (README.md 17 lines plus the log entry); new Vercel section read against vercel.json, src/app.ts and src/server.ts and matches; verify output is the Docs agent's, not re-run by the coordinator. Not covered: any real Vercel deployment; AGENTS.md role table unchanged.
+Approved by: Anjan (approved in chat: "Approve, merge")
