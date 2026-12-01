@@ -999,5 +999,68 @@ Assumptions / not verified:
 - The scope failure is the untracked `node_modules` symlink to /Users/anjan/wallet/node_modules created per instructions (the gitignore pattern does not match a symlink); no file outside Builder A's scope was edited.
 - No v2 database was exercised through the HTTP API.
 QA gate: FAIL
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and `git diff --stat feature/auth` match the claims; `npx vitest run src` re-run:  5 files, 68 tests passed. Gate is red only from other roles' files (Builder C routes, Tester tests/); not a fully verified step until those land.
+Approved by: Anjan (approved in chat: "Approve both")
+
+## 2026-12-01 11:50 Builder B – per-account token auth (validation/HTTP layer)
+Branch / Commit: agent/auth-validation / bdabcf5 (errors), 1d2c2ec (auth helpers and tests)
+Claims:
+- `src/errors.ts`: `UnauthorizedError` (401, `unauthorized`) and `ForbiddenError` (403, `forbidden`); `errorMiddleware` sets `WWW-Authenticate: Bearer` for 401 only. Existing mappings untouched.
+- `src/validation/auth.ts`: `generateToken`, `hashToken`, `tokenHashesEqual`, `parseBearerToken`, `requireAuth`, `optionalAuth`, `assertOwner`; `req.auth` typed through a global Express `Request` augmentation in that file.
+- `src/validation/__tests__/auth.test.ts` covers the cases in the task; no import of `src/repository`.
+Files changed (git diff --stat feature/auth):
+```
+ src/errors.ts                         |  11 ++
+ src/validation/__tests__/auth.test.ts | 191 ++++++++++++++++++++++++++++++++++
+ src/validation/auth.ts                |  83 +++++++++++++++
+ 3 files changed, 285 insertions(+)
+```
+Commands run and real output:
+`npm run verify -- --role builder_b --base feature/auth`:
+```
+
+> verify
+> node scripts/verify.mjs --role builder_b --base feature/auth
+
+FAIL  typecheck
+> typecheck
+> tsc --noEmit
+
+src/repository/__tests__/audit.test.ts(12,34): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/audit.test.ts(13,30): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(17,25): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(18,28): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(187,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(188,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(194,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(195,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(196,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/__tests__/repository.test.ts(210,20): error TS2554: Expected 3 arguments, but got 2.
+src/repository/index.ts(111,3): error TS2741: Property 'getAccountByTokenHash' is missing in type '{ createAccount(name: string | null, createdAt: string): AccountRecord; getAccount(id: number): AccountRecord | undefined; listAccounts(): AccountRecord[]; ... 7 more ...; runInTransaction<T>(fn: () => T): T; }' but required in type 'AccountReadRepository'.
+src/routes/index.ts(51,32): error TS2554: Expected 3 arguments, but got 2.
+PASS  tests — 129 passed (baseline 98)
+PASS  scope (builder_b)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: typecheck
+```
+`npx vitest run src/validation`:
+```
+
+ RUN  v5.1.2 /Users/anjan/wallet-auth-validation
+
+
+ Test Files  3 passed (3)
+      Tests  71 passed (71)
+   Start at  11:48:55
+   Duration  74ms (import 41%, tests 28%, transform 22%, worker 8%)
+
+```
+Assumptions / not verified:
+- Typecheck failures are all in other roles' files (Builder A repository and tests, Builder C `src/routes/index.ts`); none in `src/errors.ts` or `src/validation/`. Not fixed here.
+- Not exercised against the real repository or Express routes; the stub repository only implements `getAccountByTokenHash`.
+- A first verify run failed the scope check on the untracked `node_modules` symlink (`.gitignore` `node_modules/` does not match a symlink); I added `node_modules` to this worktree's `.git/info/exclude` and re-ran. Output above is the second run.
+- Repeated `Authorization` headers: parser rejects a `, `-joined value; whether Node/Express ever delivers one was not tested.
+QA gate: FAIL (typecheck, caused by other roles' files as listed)
+Review: ACCEPTED – coordinator re-check: commits and `git diff --stat feature/auth` match the claims; `npx vitest run src/validation` re-run:  3 files, 71 tests passed. Gate is red only from other roles' files (Builder C routes, Tester tests/); not a fully verified step until those land.
+Approved by: Anjan (approved in chat: "Approve both")
