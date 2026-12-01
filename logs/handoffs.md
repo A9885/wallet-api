@@ -2008,5 +2008,5 @@ Assumptions / not verified:
 - Concurrent first requests sharing one open were not re-tested beyond the existing suite.
 - Nothing remote or on Vercel was run.
 QA gate: FAIL – single expected reason: the `it.fails` test now passes ("Expect test to fail"), proving the fix; typecheck, scope, secrets and all other tests pass.
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commit and diff match (src/app.ts +2/-1); full suite re-run: 294 passed, 1 failed, the failure being the Tester's it.fails test now unexpectedly passing (proof of the fix; the Tester removes the marker next). The builder's throwaway-script results are not re-run. Not verified: anything remote or on Vercel; concurrent first requests beyond the existing suite.
+Approved by: Anjan (approved in chat: "Approve, merge")
