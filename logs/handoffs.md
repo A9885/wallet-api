@@ -1972,3 +1972,41 @@ Assumptions / not verified:
 QA gate: PASS
 Review: ACCEPTED – coordinator re-check: commits and diff stat match (tests/ only, 9 files, +992/-170, plus the log entry); full suite re-run: 14 files, 294 passed + 1 expected fail; typecheck PASS. Mutation-check results and the adapted-assertion list are the Tester's report, not re-run or individually read by the coordinator. Findings: (1) createLazyApp returns Express's default HTML 500 when dbConfigFromEnv throws synchronously (recorded as an it.fails test; to be fixed by Builder C, then the marker removed); (2) concurrent db:init can fail with SQLITE_BUSY on the schema reads (4 of 40 trials; no corruption; to be documented, not fixed). Not verified: everything remote; the idempotency race is simulated.
 Approved by: Anjan (approved in chat: "Approve, fix bug 1")
+
+## [2026-12-01] Builder C – createLazyApp synchronous-throw fix
+Branch / Commit: agent/hosted-lazyfix / 13bb246
+Claims:
+- In createLazyApp, open is now called as `Promise.resolve().then(open).then(...)`, so a synchronous throw from open (e.g. dbConfigFromEnv: "TURSO_DATABASE_URL is required on Vercel.") becomes a rejection handled by the existing try/catch: 503 JSON database_busy, log of name and code only, failure not cached (next request retries). Memoisation and the `if (ready === attempt) ready = undefined` reset are unchanged. Nothing else changed.
+Files changed (git diff --stat feature/hosted-db):
+```
+ src/app.ts | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+```
+Commands run and real output:
+- `npm run verify -- --role builder_c --base feature/hosted-db`:
+```
+PASS  typecheck
+FAIL  tests — 1 failed
+ × answers a missing TURSO_DATABASE_URL on Vercel with the generic JSON 503, not Express's default 500
+ Test Files  1 failed | 13 passed (14)
+      Tests  1 failed | 294 passed (295)
+Error: Expect test to fail
+PASS  scope (builder_c)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: tests
+```
+- Throwaway script (outside the repo, deleted afterwards), supertest against createLazyApp, two requests each:
+```
+sync-throw 503 application/json {"error":"database_busy","message":"Database is unavailable. Try again later."} open calls: 2 second: 503 hasTURSO: false hasStack: false
+reject     503 application/json {"error":"database_busy","message":"Database is unavailable. Try again later."} open calls: 2 second: 503 hasTURSO: false hasStack: false
+success    401 application/json {"error":"unauthorized","message":"Valid bearer token required"} open calls: 1 second: 401 hasTURSO: false hasStack: false
+```
+(Logged per failure: "Database open failed: Error undefined" only. The success case reaches the inner app, which answers 401 for the unauthenticated request; open was called once across two requests.)
+Assumptions / not verified:
+- The single failing test is the Tester's `it.fails` marker reporting that the expected failure now passes; the Tester removes the marker next (tests/ not edited here).
+- Concurrent first requests sharing one open were not re-tested beyond the existing suite.
+- Nothing remote or on Vercel was run.
+QA gate: FAIL – single expected reason: the `it.fails` test now passes ("Expect test to fail"), proving the fix; typecheck, scope, secrets and all other tests pass.
+Review:
+Approved by:
