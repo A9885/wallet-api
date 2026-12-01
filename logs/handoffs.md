@@ -2086,5 +2086,5 @@ Assumptions / not verified:
 - All observations (db:init output, 503 database_busy and log line, Redeploy dialog warning, vanishing accounts, Authorization forwarding) come from the coordinator's session and were not re-run by me. The cause of the vanishing accounts is not established and the README says so.
 - No real Turso URL, token or deployment URL was written; placeholders only. AGENTS.md not edited.
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commits and diff stat match (README.md +29/-4 plus the log entry); README diff read; no Turso URL, token pattern or vercel.app address in the README; the agent's verify output not re-run before merge. The deployment observations come from the coordinator's session and were not re-run by the Docs agent. Not verified: the Vercel deployment working end to end.
+Approved by: Anjan (approved in chat: "Approve, merge, push")
