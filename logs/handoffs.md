@@ -968,3 +968,36 @@ Assumptions / not verified:
 QA gate: FAIL (typecheck, expected on this branch)
 Review: NOT REVIEWED
 Approved by:
+
+## 2026-12-01 Builder A – per-account token auth, data layer
+Branch / Commit: agent/auth-data (cut from feature/auth) / f11651a (code); handoff entry in the following commit
+Claims:
+- `accounts.token_hash TEXT NOT NULL UNIQUE` with CHECK (length 64, only 0-9a-f); `SCHEMA_VERSION` is 2 (`src/db.ts`).
+- `createAccount(name, createdAt, tokenHash)` and `getAccountByTokenHash(tokenHash)` (parameterised, served by the UNIQUE index); every account SELECT/RETURNING includes `token_hash` (`src/repository/index.ts`).
+- Unit tests added/updated: v1 database refused with the file unchanged; hash lookup hit/miss; duplicate hash rejected; 5 malformed hashes rejected by the CHECK; `listAccounts` returns records. Existing "unexpected version" case moved from 2 to 3 because 2 is now valid.
+- `npx vitest run src`: 5 files, 68 tests passed.
+Files changed (git diff --stat feature/auth):
+ src/db.ts                                   |  6 +++--
+ src/repository/__tests__/audit.test.ts      |  4 +--
+ src/repository/__tests__/db.test.ts         | 33 ++++++++++++++++++++----
+ src/repository/__tests__/repository.test.ts | 40 +++++++++++++++++++++++------
+ src/repository/index.ts                     | 20 ++++++++++-----
+ 5 files changed, 79 insertions(+), 24 deletions(-)
+Commands run and real output:
+$ npm run verify -- --role builder_a --base feature/auth
+FAIL  typecheck
+src/routes/index.ts(51,32): error TS2554: Expected 3 arguments, but got 2.
+FAIL  tests — 30 failed
+FAIL  scope (builder_a) — node_modules
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: typecheck, tests, scope (builder_a)
+$ npx vitest run
+Tests  30 failed | 76 passed (106)   (all in tests/: wallet.integration 22, concurrency 3, crash 3, wal-concurrency 2; POST /accounts returns 500 because routes call createAccount with 2 arguments)
+Assumptions / not verified:
+- The typecheck and 30 test failures come from `src/routes/index.ts` (Builder C) and the integration tests in `tests/` (Tester); not touched.
+- The scope failure is the untracked `node_modules` symlink to /Users/anjan/wallet/node_modules created per instructions (the gitignore pattern does not match a symlink); no file outside Builder A's scope was edited.
+- No v2 database was exercised through the HTTP API.
+QA gate: FAIL
+Review:
+Approved by:
