@@ -2178,3 +2178,53 @@ Assumptions / not verified: Chrome smoke test used a fresh tab on loopback. Prod
 QA gate: PASS
 Review: ACCEPTED – Reviewer verified both commits, the four-file UI diff against main, and 295 passing tests across 14 files in a fresh npm test run. No actionable issues.
 Approved by: Anjan (approved in chat: "Approve, merge and deploy")
+
+## [2026-12-01 23:27 IST] Planner – update project Codex agents
+Branch / Commit: `codex/project-agents`, `b34ca9f`
+Claims: The nine project agent definitions match the existing role names and the current wallet workflow. TOML parsing, role names, and the requested directory scope were checked independently. The 295-test suite passed. The repository role scope gate failed because `.codex/agents/` is absent from `scripts/ownership.json`.
+Files changed (git diff --stat main, before this handoff):
+```
+ .codex/agents/auditor.toml    | 8 +++-----
+ .codex/agents/builder_a.toml  | 8 +++-----
+ .codex/agents/builder_b.toml  | 8 +++-----
+ .codex/agents/builder_c.toml  | 8 +++-----
+ .codex/agents/docs.toml       | 7 +++----
+ .codex/agents/planner.toml    | 6 +++---
+ .codex/agents/reviewer.toml   | 7 +++----
+ .codex/agents/tester.toml     | 8 +++-----
+ .codex/agents/ui_builder.toml | 6 ++++--
+ 9 files changed, 28 insertions(+), 38 deletions(-)
+```
+Commands run and real output:
+- `git worktree add -b codex/project-agents /private/tmp/wallet-project-agents main`
+```
+Preparing worktree (new branch 'codex/project-agents')
+HEAD is now at c84079c Merge wallet account token unlock
+```
+- Python `tomllib` validation against `scripts/ownership.json` and `git diff --name-only main`
+```
+PASS: 9 unique, valid Codex agent TOML files matching wallet role names.
+PASS: all 9 changes are inside the requested .codex/agents directory.
+```
+- `git diff --check` and `git diff --cached --check` passed without output.
+- `npm run verify -- --role planner`
+```
+> verify
+> node scripts/verify.mjs --role planner
+
+PASS  typecheck
+PASS  tests — 295 passed (baseline 295)
+FAIL  scope (planner) — .codex/agents/auditor.toml, .codex/agents/builder_a.toml, .codex/agents/builder_b.toml, .codex/agents/builder_c.toml, .codex/agents/docs.toml, .codex/agents/planner.toml, .codex/agents/reviewer.toml, .codex/agents/tester.toml, .codex/agents/ui_builder.toml
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: scope (planner)
+```
+- `git commit -m 'Align Codex project agents with the wallet workflow'` with Codex co-author credit
+```
+[codex/project-agents b34ca9f] Align Codex project agents with the wallet workflow
+ 9 files changed, 28 insertions(+), 38 deletions(-)
+```
+Assumptions / not verified: Agent TOML follows the official Codex subagent schema. No agent sessions were spawned from the new files. The project needs an approved owner for `.codex/agents/` before the scope gate can pass.
+QA gate: FAIL
+Review:
+Approved by:
