@@ -2176,5 +2176,5 @@ VERIFY PASS
 ```
 Assumptions / not verified: Chrome smoke test used a fresh tab on loopback. Production deployment, blocked session storage, and other browsers were not exercised. The user needs the original token to unlock an existing account.
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – Reviewer verified both commits, the four-file UI diff against main, and 295 passing tests across 14 files in a fresh npm test run. No actionable issues.
+Approved by: Anjan (approved in chat: "Approve, merge and deploy")
