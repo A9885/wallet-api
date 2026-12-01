@@ -32,13 +32,13 @@ describe('wallet transfers', () => {
     const a = await account(api);
     const b = await account(api);
     await deposit(api, a.id, 10_000);
-    const before = snapshot(db);
+    const before = await snapshot(db);
 
     const response = await transfer(api, { from: a.id, to: b.id, amount: 20_000 }).expect(422);
     expectError(response.body, 'insufficient_funds');
     expect(await balance(api, a.id)).toBe(10_000);
     expect(await balance(api, b.id)).toBe(0);
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 });
 
@@ -50,7 +50,7 @@ describe('request validation', () => {
       const a = await account(api);
       const b = await account(api);
       await deposit(api, a.id, 50_000);
-      const before = snapshot(db);
+      const before = await snapshot(db);
 
       const depositError = await api.post(`/accounts/${a.id}/deposit`)
         .set('Authorization', bearer(a.id)).set('Idempotency-Key', key()).type('json').send(`{"amount":${amount}}`).expect(400);
@@ -59,21 +59,21 @@ describe('request validation', () => {
         .send(`{"from":${a.id},"to":${b.id},"amount":${amount}}`).expect(400);
       expectError(depositError.body, 'validation_error');
       expectError(transferError.body, 'validation_error');
-      expect(snapshot(db)).toEqual(before);
+      expect(await snapshot(db)).toEqual(before);
     },
   );
 
   it('rejects self-transfers and unknown accounts without writes', async () => {
     const { api, db } = wallet;
     const a = await account(api);
-    const before = snapshot(db);
+    const before = await snapshot(db);
     const missing = a.id + 1;
 
     expectError((await transfer(api, { from: a.id, to: a.id, amount: 1 }).expect(400)).body, 'validation_error');
     expectError((await transfer(api, { from: a.id, to: missing, amount: 1 }).expect(404)).body, 'not_found');
     // With auth, a valid token acting for a nonexistent sender is 403, not 404 (plan: 403 before 404).
     expectError((await transfer(api, { from: missing, to: a.id, amount: 1 }, key(), bearer(a.id)).expect(403)).body, 'forbidden');
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 
   it.each([undefined, 'short', 'invalid!key', 'x'.repeat(65)])(
@@ -83,7 +83,7 @@ describe('request validation', () => {
       const a = await account(api);
       const b = await account(api);
       await deposit(api, a.id, 1);
-      const before = snapshot(db);
+      const before = await snapshot(db);
       const requests = [
         api.post(`/accounts/${a.id}/deposit`).send({ amount: 1 }),
         api.post('/transfers').send({ from: a.id, to: b.id, amount: 1 }),
@@ -93,7 +93,7 @@ describe('request validation', () => {
         if (idempotencyKey !== undefined) request.set('Idempotency-Key', idempotencyKey);
         expectError((await request.expect(400)).body, 'validation_error');
       }
-      expect(snapshot(db)).toEqual(before);
+      expect(await snapshot(db)).toEqual(before);
     },
   );
 
@@ -101,7 +101,7 @@ describe('request validation', () => {
     const { api, db } = wallet;
     const a = await account(api);
     const path = `/accounts/${a.id}/deposit`;
-    const before = snapshot(db);
+    const before = await snapshot(db);
     const bad = await api.post(path).set('Authorization', bearer(a.id)).set('Idempotency-Key', key()).type('json').send('{"amount":').expect(400);
     expectError(bad.body, 'validation_error');
 
@@ -109,7 +109,7 @@ describe('request validation', () => {
     const oversized = await api.post(path).set('Authorization', bearer(a.id)).set('Idempotency-Key', key()).type('json')
       .send(`{"amount":1${' '.repeat(11_000)}}`).expect(400);
     expectError(oversized.body, 'payload_too_large');
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
     expect((await deposit(api, a.id, 1)).balance).toBe(1);
   });
 
@@ -122,7 +122,7 @@ describe('request validation', () => {
     }
     await deposit(api, a.id, 1);
     expect(await balance(api, b.id)).toBe(MAX_BALANCE);
-    const before = snapshot(db);
+    const before = await snapshot(db);
 
     const depositError = await api.post(`/accounts/${b.id}/deposit`)
       .set('Authorization', bearer(b.id)).set('Idempotency-Key', key())
@@ -130,7 +130,7 @@ describe('request validation', () => {
     expectError(depositError.body, 'balance_limit');
     const creditError = await transfer(api, { from: a.id, to: b.id, amount: 1 }).expect(422);
     expectError(creditError.body, 'balance_limit');
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 });
 
@@ -144,14 +144,14 @@ describe('idempotency and transaction references', () => {
     const idempotencyKey = key();
     const first = await transfer(api, body, idempotencyKey).expect(TRANSFER_CREATED);
     await deposit(api, a.id, 20);
-    const beforeReplay = snapshot(db);
+    const beforeReplay = await snapshot(db);
 
     const replay = await transfer(api, body, idempotencyKey).expect(TRANSFER_CREATED);
     expect(replay.body).toEqual(first.body);
     expect(replay.body.transaction_id).toMatch(reference);
     expect(await balance(api, a.id)).toBe(320);
     expect(await balance(api, b.id)).toBe(200);
-    expect(snapshot(db)).toEqual(beforeReplay);
+    expect(await snapshot(db)).toEqual(beforeReplay);
   });
 
   it('replays an identical deposit and credits it once', async () => {
@@ -159,12 +159,12 @@ describe('idempotency and transaction references', () => {
     const a = await account(api);
     const idempotencyKey = key();
     const original = await deposit(api, a.id, 500, idempotencyKey);
-    const afterDeposit = snapshot(db);
+    const afterDeposit = await snapshot(db);
 
     expect(await deposit(api, a.id, 500, idempotencyKey)).toEqual(original);
     expect(original.transaction_id).toMatch(reference);
     expect(await balance(api, a.id)).toBe(500);
-    expect(snapshot(db)).toEqual(afterDeposit);
+    expect(await snapshot(db)).toEqual(afterDeposit);
   });
 
   it('rejects a changed amount for a retained key on either endpoint', async () => {
@@ -175,7 +175,7 @@ describe('idempotency and transaction references', () => {
     const transferKey = key();
     await deposit(api, a.id, 500, depositKey);
     await transfer(api, { from: a.id, to: b.id, amount: 200 }, transferKey).expect(TRANSFER_CREATED);
-    const before = snapshot(db);
+    const before = await snapshot(db);
 
     const depositConflict = await api.post(`/accounts/${a.id}/deposit`)
       .set('Authorization', bearer(a.id)).set('Idempotency-Key', depositKey)
@@ -183,7 +183,7 @@ describe('idempotency and transaction references', () => {
     const transferConflict = await transfer(api, { from: a.id, to: b.id, amount: 201 }, transferKey).expect(409);
     expectError(depositConflict.body, 'idempotency_conflict');
     expectError(transferConflict.body, 'idempotency_conflict');
-    expect(snapshot(db)).toEqual(before);
+    expect(await snapshot(db)).toEqual(before);
   });
 
   it('scopes a key separately to deposits and transfers', async () => {
