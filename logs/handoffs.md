@@ -2034,5 +2034,5 @@ VERIFY PASS
 Assumptions / not verified:
 - Everything remote is untested, as in the previous entry. The db:init concurrent-run SQLITE_BUSY observation is unchanged and not addressed here.
 QA gate: PASS
-Review:
-Approved by:
+Review: ACCEPTED – coordinator re-check: commit and diff match (tests/hosted.integration.test.ts, 2 insertions, 5 deletions; it.fails -> it, assertions unchanged); full suite re-run: 14 files, 295 passed; typecheck PASS. The concurrent db:init SQLITE_BUSY finding stays open and is to be documented, not fixed. Not verified: anything remote or on Vercel.
+Approved by: Anjan (approved in chat: "Approve, merge")
