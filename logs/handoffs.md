@@ -1097,3 +1097,27 @@ Assumptions / not verified:
 QA gate: FAIL (tests, expected: old-shape tests)
 Review: ACCEPTED – coordinator re-check: commits and `git diff --stat feature/auth` match; typecheck PASS; full suite re-run: 31 failed | 106 passed (137), as claimed. One failure is in Builder A's `src/repository/__tests__/audit.test.ts` (deposit route now needs a token): assigned back to Builder A. Plan deviation: malformed JSON can return 400 before 401: assigned to Builder C as a follow-up (auth before the body parser).
 Approved by: Anjan (approved in chat: "Approve, move auth first")
+
+## 2026-12-01 Builder A – audit test follow-up (token on deposit)
+Branch / Commit: agent/auth-data / see `git log` (message "Builder A: audit test authenticates its deposit"), after merging feature/auth
+Claims:
+- `src/repository/__tests__/audit.test.ts` creates the recipient with `hashToken(generateToken())` and sends `Authorization: Bearer <token>` on the deposit. Assertions unchanged.
+- `npx vitest run src`: 6 files, 99 tests passed.
+Files changed (git diff --stat HEAD~1, code commit):
+ src/repository/__tests__/audit.test.ts | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+Commands run and real output:
+$ npm run verify -- --role builder_a --base feature/auth
+PASS  typecheck
+FAIL  tests — 30 failed
+PASS  scope (builder_a)
+PASS  no tracked db/.env files
+PASS  no secret patterns
+VERIFY FAIL: tests
+$ npx vitest run
+Tests  30 failed | 107 passed (137)   (all in tests/: wallet.integration 22, concurrency 3, crash 3, wal-concurrency 2)
+Assumptions / not verified:
+- The 30 failures are in Tester-owned `tests/` (they do not send tokens); not touched.
+QA gate: FAIL
+Review:
+Approved by:
