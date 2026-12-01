@@ -1,14 +1,14 @@
 # Wallet API
 
-A TypeScript and SQLite API, built to run locally, for depositing and transferring money in integer paise.
+A TypeScript API for depositing and transferring money in integer paise. It stores data through libSQL (`@libsql/client`): a local SQLite file by default, or a hosted Turso database (see Hosted database (Turso)).
 
 ## Run and test
 
-Use Node.js 24 and run `npm install && npm start`. The API listens on `127.0.0.1:3000` by default. Set `PORT` to use another port and `WALLET_DB` to select another database file, for example `WALLET_DB=/tmp/demo-wallet.db npm start`. The default path is `wallet.db` in the working directory. SQLite creates a new database if the file is absent.
+Use Node.js 24 and run `npm install && npm start`. The API listens on `127.0.0.1:3000` by default. Set `PORT` to use another port and `WALLET_DB` to select a local database file, for example `WALLET_DB=/tmp/demo-wallet.db npm start`. The default path is `wallet.db` in the working directory. Storage uses `@libsql/client` (`better-sqlite3` is no longer used). A new or empty file is initialised on start.
 
-**Existing databases.** This version uses schema version 2, which adds a token hash to every account. A database created before authentication was added is refused at startup with the unsupported-schema error, and nothing is written to it. Move or delete the old `wallet.db`, or point `WALLET_DB` at a new file. There is no migration: accounts from the old database have no token and cannot be recovered.
+**Existing databases.** This version uses schema version 3, recorded in a `schema_meta` table. An existing `wallet.db` from schema version 1 or 2 (earlier versions of this project) is refused at startup with the unsupported-schema error, and nothing is written to it. Move or delete the old `wallet.db`, or point `WALLET_DB` at a new file. There is no migration: accounts from an old database cannot be carried over.
 
-Run `npm test` for the Vitest suite. It currently runs 171 tests in 12 files (including 8 for the `npm run verify` script). Tests use in-memory databases or temporary files and cover per-account authentication, validation, idempotent retries, concurrent transfers, rollback after an injected failure, and restart persistence.
+Run `npm test` for the Vitest suite. It currently runs 295 tests in 14 files (including 8 for the `npm run verify` script). Tests use temporary local files and nothing remote: no Turso database is contacted. They cover per-account authentication, validation, idempotent retries, concurrent transfers, rollback after an injected failure, restart persistence, schema checks, and the lazy app used on Vercel.
 
 ## Authentication
 
@@ -91,26 +91,58 @@ The transfer leaves Alice with 30,000 paise and Bob with 20,000. On a fresh data
 
 Start the API with `npm start`, then in another terminal run `cd web && npm install && npm run dev` and open the printed URL (default `http://localhost:5173`). The UI keeps the token of each account it creates in `sessionStorage` for the life of the browser tab and sends it as the bearer header. It shows the token once, at creation. An account created elsewhere (for example with curl, or in another tab or browser) is listed by name, but the UI cannot act for it and shows "This account's token isn't available in this browser". Closing the tab discards the stored tokens. The dev server proxies `/api/*` to `http://127.0.0.1:3000`, so the browser makes no cross-origin calls. Run `npm run build` in `web/` to type-check and produce a static build in `web/dist`.
 
+## Hosted database (Turso)
+
+On Vercel every serverless instance used to have its own `/tmp` SQLite file, so balances and tokens differed between instances. The deployment is now meant to use one hosted Turso (libSQL) database shared by every instance. This path has not been run against Turso (see Not verified).
+
+**Variables.** Set these two in Vercel as secrets, using your own values:
+
+```sh
+TURSO_DATABASE_URL=<your libsql:// database URL>
+TURSO_AUTH_TOKEN=<your database auth token>
+```
+
+Never commit them, log them, or paste real values into documentation or chat. The code prints only generic messages and never the URL or token.
+
+**Configuration rules.**
+
+- `WALLET_DB` and `TURSO_DATABASE_URL` must not both be set; the server refuses to start, so a local run cannot be pointed at hosted data by accident.
+- A remote URL needs `TURSO_AUTH_TOKEN`.
+- On Vercel (`VERCEL` set), `TURSO_DATABASE_URL` is required. There is no `/tmp` fallback; a missing variable is a configuration error, and the deployed API answers `503` `database_busy` (the cause is only in the server log).
+- With neither Turso variable set, `WALLET_DB` or the default `wallet.db` is used, as in Run and test.
+
+**Setup (you do these steps).**
+
+1. Create a Turso database and an auth token for it.
+2. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in Vercel.
+3. Before the first deploy or request, run `npm run db:init` once from your own shell with the same two variables set. It runs `scripts/db-init.ts`, creates the schema in one write batch, and verifies it. Running it again on an initialised database is a no-op. The server never initialises a remote database.
+4. Do not run `db:init` in parallel. In a local test, two concurrent runs on one empty file failed with `SQLITE_BUSY` in about 4 of 40 trials. The schema was not corrupted and a re-run succeeds.
+
+**Uninitialised database.** If the database has not been initialised, or its schema is not the expected one, the deployed API answers `503` with `database_busy` and writes nothing. That is the same response as an outage; only the server log tells them apart, and it records only an error name and code.
+
+**Old demo data.** Accounts and tokens created in the earlier per-instance `/tmp` databases are discarded. Create accounts again; their old tokens will not work.
+
 ## Deploying on Vercel (demo only)
 
 `vercel.json` defines two services: `app` (the Express API, entry `src/server.ts`) and `web` (the Vite UI, root `web`, framework slug `vite`). Public rewrites send `/api/*` to `app` and everything else to `web`. There are no bindings, because the browser calls `/api` itself. Because of the catch-all rewrite, curl against the deployment must use the `/api` prefix (`API_URL=https://<your-deployment>/api`; see Try the API).
 
 - **Routes.** The API serves its routes at both `/` and `/api`. Vercel keeps the original path, so `/api/accounts` is served as is; the local Vite dev proxy strips `/api` instead.
-- **Startup.** When the `VERCEL` environment variable is set, `src/server.ts` default-exports the app and does not listen. The database is `WALLET_DB`, or `/tmp/wallet.db` if that is unset.
+- **Startup.** When the `VERCEL` environment variable is set, `src/server.ts` default-exports a lazy app and does not listen. The first request opens and verifies the Turso database named by `TURSO_DATABASE_URL`; a failed open is not cached, so the next request tries again. See Hosted database (Turso) for the variables and the one-time `npm run db:init`.
 
-**Warning: demo only.** Vercel's filesystem is ephemeral and per-instance, so balances can reset on a cold start and can differ between instances. The wallet was designed for one process and one SQLite file, and production deployment is out of scope, so this is not safe for real money. A hosted database is the upgrade path. The risks under Known limitations still apply: tokens sit in `sessionStorage`, and `GET /audit` and `GET /transfers/:reference` are open, so `/audit` would be public on the internet.
+**Warning: demo only.** The deployment is meant to use the hosted database, so balances should persist and all instances should share them. It is still a demo and not safe for real money: production deployment is out of scope, deposits are trusted, there is no rate limiting, tokens sit in `sessionStorage`, and `GET /audit` and `GET /transfers/:reference` are open, so `/audit` is public on the internet. Every statement is a network round trip (the plan counts about 9 for a deposit and 13 for a transfer), so money movement is slower than locally and its throughput is limited by the single write lock; durability and latency on Turso are unmeasured.
 
-**Not verified.** The Vercel build and deploy, the `/tmp` behaviour, the `vite` framework slug, and `vercel.json` against the schema were not checked. `vercel dev` was not run because the CLI is not installed here.
+**Not verified.** See the Not verified list below.
 
 ## Design decisions
 
 - Amounts are positive integers in paise, capped at 100,000,000 per deposit or transfer. A balance is capped at 1,000,000,000 paise. Conditional updates enforce both the debit floor and the credit cap, with SQLite constraints as a backstop.
-- `BEGIN IMMEDIATE` serializes writes. Balance changes, the transaction reference, ledger entries, and the idempotency response commit together. Competing transfers cannot spend the same funds twice. An error before commit rolls back the entire change.
-- SQLite uses write-ahead logging and full synchronization. The server refuses to open a database with an unexpected schema rather than risk corrupting balances.
+- Each deposit or transfer runs in one atomic write transaction on libSQL. Balance changes, the transaction reference, ledger entries, and the idempotency response commit together. Competing transfers cannot spend the same funds twice. An error before commit rolls back the entire change. The idempotency lookup and key insert are in the same transaction; if a concurrent request wins the key, the whole operation re-runs once and replays the winner's response.
+- Write-ahead logging, full synchronization, and a busy timeout are local-file details only; they are not set for a remote database. On local files the busy timeout is 0 and the repository waits with an asynchronous retry (up to 3 attempts to open the transaction), because a native busy timeout would block the event loop; the earlier design used 5000.
+- The server refuses to open a database with an unexpected schema rather than risk corrupting balances.
 
 ## Managing risk
 
-Per-account bearer tokens protect balances, transaction history, and money movement: only the holder of an account's token can read it, deposit into it, or send from it. The service still trusts deposits: any holder of an account's token can mint money into that account, and nothing checks that a deposit reflects real funds. Balances live in a single SQLite database file: by default `wallet.db` (or `WALLET_DB`) locally, and in the Vercel demo a file in `/tmp` that is not durable. This setup is still unsafe for autonomous agents that hold tokens, because nothing limits what a token holder can do within the wallet bounds.
+Per-account bearer tokens protect balances, transaction history, and money movement: only the holder of an account's token can read it, deposit into it, or send from it. The service still trusts deposits: any holder of an account's token can mint money into that account, and nothing checks that a deposit reflects real funds. Balances live in one libSQL database: by default the local file `wallet.db` (or `WALLET_DB`), and in the Vercel demo the hosted Turso database named by `TURSO_DATABASE_URL`, whose durability is untested. This setup is still unsafe for autonomous agents that hold tokens, because nothing limits what a token holder can do within the wallet bounds.
 
 > The API and database enforce the amount and balance bounds, no overdrafts, atomic money movement, idempotent retries, and per-account authorization of reads and money movement, so a buggy or manipulated caller cannot break those rules. They do not make deposits trustworthy, protect the open `GET /audit` and `GET /transfers/:reference` routes, or rate-limit callers.
 
@@ -122,8 +154,14 @@ Run locally, the server binds to loopback. Idempotency keys older than 24 hours 
 - Tokens have no expiry, rotation, or revocation, and the server has no rate limiting or lockout, so guessing is limited only by the 256-bit token size. A lost token makes its account unusable, and `POST /accounts` is not idempotent.
 - The server speaks plain HTTP on loopback, so tokens are not encrypted in transit. The UI keeps tokens in `sessionStorage`, which any script running on the page can read.
 - Deposits are trusted. Any holder of an account's token can add money to that account, up to the balance cap.
-- SQLite's write-ahead log and full synchronization provide atomic recovery after abrupt process termination. Tests cover injected failures and graceful reopen. Tests that kill child processes before or after commit are deferred.
+- For local files, SQLite's write-ahead log and full synchronization provide atomic recovery after abrupt process termination. They do not apply to a remote database. Tests cover injected failures and graceful reopen. Tests that kill child processes before or after commit are deferred.
 - Account creation accepts malformed UTF-8 in names and stores replacement characters (`U+FFFD`).
+
+## Not verified
+
+- Everything remote has not been run: `@libsql/client/web`, interactive transactions over HTTP, write serialisation, foreign keys and `CHECK` constraints on Turso, free-tier limits, and cold-start latency.
+- The Vercel build and runtime after these changes, the `vite` framework slug, and the platform TypeScript check run through `buildCommand`.
+- The idempotency race is only simulated in tests, not exercised across real instances.
 
 ## How I built it
 
